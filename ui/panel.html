@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<script src="_magpie/bridge.js"></script>
+<style>
+  :root { color-scheme: light dark; }
+  * { box-sizing: border-box; }
+  body {
+    font: 13px/1.6 -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+    margin: 0; padding: 14px 16px;
+    color: canvastext;
+  }
+  p { margin: 0 0 10px; }
+  .muted { opacity: .62; }
+  .small { font: 11px/1.5 ui-monospace, Consolas, monospace; opacity: .8; }
+  .field {
+    display: grid;
+    grid-template-columns: 10em 1fr;
+    gap: 2px 12px;
+    align-items: baseline;
+    padding: 7px 0;
+  }
+  .field > label { opacity: .62; cursor: default; }
+  .field .desc { grid-column: 2; font-size: 12px; opacity: .62; }
+  .switch { position: relative; width: 34px; height: 20px; flex: none; }
+  .switch input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
+  .switch .knob {
+    position: absolute; inset: 0; border-radius: 999px;
+    background: color-mix(in srgb, canvastext 18%, transparent);
+    transition: background .15s;
+  }
+  .switch .knob::after {
+    content: ""; position: absolute; top: 2px; left: 2px;
+    width: 16px; height: 16px; border-radius: 50%;
+    background: canvas; transition: transform .15s;
+  }
+  .switch input:checked + .knob { background: #ef4444; }
+  .switch input:checked + .knob::after { transform: translateX(14px); }
+  input[type="number"] {
+    font: inherit; padding: 3px 8px;
+    border: 1px solid color-mix(in srgb, canvastext 25%, transparent);
+    border-radius: 6px; background: canvas; color: canvastext;
+  }
+  button {
+    font: inherit; padding: 4px 14px; margin-top: 6px;
+    border: 1px solid color-mix(in srgb, canvastext 25%, transparent);
+    border-radius: 6px; background: canvas; color: canvastext; cursor: pointer;
+  }
+  button:disabled { opacity: .5; cursor: default; }
+  #result { margin-top: 8px; font-size: 12px; }
+  #result.ok { color: #15803d; }
+  #result.bad { color: #d5453c; }
+  code {
+    font: 11px/1.5 ui-monospace, Consolas, monospace;
+    background: color-mix(in srgb, canvastext 8%, transparent);
+    padding: 1px 5px; border-radius: 4px;
+  }
+  hr { border: none; border-top: 1px solid color-mix(in srgb, canvastext 15%, transparent); margin: 12px 0; }
+</style>
+</head>
+<body>
+  <p><b>燃烧吧Token</b>：百将像素三国挂机爬塔插件。仅双货币（打怪产🪙铜钱、烧Token产✨火种与🔥火把加成），零额外 Token 消耗、零上下文侵入。</p>
+
+  <div class="field">
+    <label>启用插件</label>
+    <span class="switch"><input type="checkbox" id="enabled"><span class="knob"></span></span>
+    <span class="desc">停用后网关请求照常转发，不再记账转化为火种。</span>
+  </div>
+  <div class="field">
+    <label>日志提醒</label>
+    <span class="switch"><input type="checkbox" id="notifications"><span class="knob"></span></span>
+    <span class="desc">吸收请求转化火种时写入一行插件日志。</span>
+  </div>
+  <div class="field">
+    <label>计入缓存 Token</label>
+    <span class="switch"><input type="checkbox" id="includeCacheTokens"><span class="knob"></span></span>
+    <span class="desc">默认<b>关</b>。开启后缓存读写按 0.1× 折算进有效燃能。</span>
+  </div>
+  <div class="field">
+    <label>补录 30 天历史</label>
+    <span class="switch"><input type="checkbox" id="backfill"><span class="knob"></span></span>
+    <span class="desc">首次或重装时把 Magpie 已有 30 天用量一次性转化为开荒火种（改后需重载插件）。</span>
+  </div>
+  <div class="field">
+    <label>轮询间隔（秒）</label>
+    <span><input type="number" id="pollSeconds" min="15" max="3600" step="5"></span>
+    <span class="desc">默认 20 秒拉取一次 Magpie 用量接口。</span>
+  </div>
+  <div class="field">
+    <label>本地服务端口</label>
+    <span><input type="number" id="port" min="1024" max="65535" step="1"></span>
+    <span class="desc">默认 3580（改后需重载插件）。</span>
+  </div>
+
+  <button id="save">保存配置</button>
+  <div id="result"></div>
+
+  <hr>
+  <p class="muted small">个人存档独立保存于 <code>%APPDATA%\magpie-burn-token\save.db</code>（Windows）或 <code>~/.config/magpie-burn-token/save.db</code>，更新插件代码不会丢失进度。</p>
+
+<script src="panel.js"></script>
+</body>
+</html>

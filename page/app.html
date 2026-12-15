@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="mbt-asset-ver" content="__ASSET_VER__">
+<title>燃烧吧Token · 百将像素三国挂机</title>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Header & Strict 2-Currency Bar -->
+    <header class="top-bar">
+      <div class="brand-row">
+        <div class="brand-left">
+          <img src="cover.png" alt="icon" class="brand-icon">
+          <div>
+            <div class="brand-title">燃烧吧Token <span class="badge badge-pace">百将版</span></div>
+            <div class="brand-sub" id="today-burn-text">今日已烧 0 Token · 战力 0</div>
+          </div>
+        </div>
+        <div class="brand-actions">
+          <span id="torch-badge" class="badge badge-torch" title="烧Token自动点燃火把，主线全队攻击加成">🕯️ 火把未燃</span>
+          <span id="overheat-badge" class="badge badge-heat">🔥 ×1.0</span>
+          <button id="btn-sync" class="btn btn-sm btn-fire" title="立即同步 Magpie Token 用量">↻ 同步</button>
+        </div>
+      </div>
+
+      <div class="first-burn-wrap">
+        <div class="first-burn-meta">
+          <span>每日首燃 1.5× 红利</span>
+          <span id="first-burn-label">0 / 30K</span>
+        </div>
+        <div class="progress-track"><div id="first-burn-fill" class="progress-fill fill-gold" style="width:0%"></div></div>
+      </div>
+
+      <div class="res-groups">
+        <div class="res-group" title="仅打怪 / 挂机 / 爬塔获得">
+          <span class="group-tag">⚔️打怪</span>
+          <div class="res-pill" title="铜钱（仅打怪/挂机/爬塔获得，用于武将升级、突破与装备强化）"><span>🪙 铜钱</span><b id="res-coin">0</b></div>
+        </div>
+        <div class="res-group" title="仅消耗真实 Token 获得">
+          <span class="group-tag tag-fire">🔥Token</span>
+          <div class="res-pill" title="火种（仅烧Token获得，用于点将台招募与装备淬炼）"><span>✨ 火种</span><b id="res-spark">0</b></div>
+        </div>
+      </div>
+    </header>
+
+    <!-- Left-Right Split Workspace (>=760px side-by-side) -->
+    <div class="workspace-grid">
+      <!-- Left Pane: Always-Active 5v5 Pixel Battle Arena -->
+      <section class="arena-card">
+        <div class="arena-head">
+          <div class="arena-mode-tabs">
+            <button id="mode-stage-btn" class="mode-btn active">主线挂机</button>
+            <button id="mode-tower-btn" class="mode-btn">无限燃塔</button>
+          </div>
+          <div class="arena-head-right">
+            <button id="arena-map-pill" class="badge badge-map" title="点击前往地图图鉴切换已解锁战场地图">🗺️ 虎牢关城前</button>
+            <div id="arena-title" class="arena-title">第 1 关</div>
+          </div>
+        </div>
+
+        <div id="chapter-track" class="chapter-track"></div>
+
+        <div id="canvas-wrap" class="canvas-wrap">
+          <canvas id="battle-canvas" width="640" height="320"></canvas>
+          <div id="battle-banner" class="battle-banner hidden"></div>
+          <div id="stuck-overlay-pill" class="stuck-pill hidden">🌾 卡关自动刷小怪赚铜钱中</div>
+        </div>
+
+        <div class="arena-controls">
+          <div class="ctrl-left">
+            <span id="auto-status-pill" class="status-pill running">🔥 自动推图中</span>
+            <button id="btn-challenge-boss" class="btn btn-fire hidden">⚔️ 挑战第 1 关</button>
+            <button id="btn-tower-auto" class="btn btn-primary hidden">🗼 自动连爬: 关</button>
+            <button id="btn-tower-once" class="btn btn-ghost hidden">⚔️ 单次挑战</button>
+            <button id="btn-retry10" class="btn btn-accent hidden" title="用10个随机种子瞬间运算，只要有1把控住过关即自动领奖">🎲 连试10次</button>
+            <button id="btn-back-stage" class="btn btn-ghost hidden">↩ 返回主线</button>
+          </div>
+          <div class="ctrl-right">
+            <button id="btn-speed" class="btn btn-sm btn-ghost">1×</button>
+            <button id="btn-report" class="btn btn-sm btn-ghost">战报</button>
+          </div>
+        </div>
+
+        <!-- Quick Main-C Upgrade Strip -->
+        <div id="quick-idle-bar" class="quick-idle-bar">
+          <div class="quick-main-c">
+            <img id="quick-c-img" src="" alt="">
+            <div>
+              <div id="quick-c-name" class="quick-name">主C</div>
+              <div id="quick-c-lv" class="muted">Lv.1</div>
+            </div>
+          </div>
+          <div class="btn-row">
+            <button id="btn-quick-lv1" class="btn btn-sm btn-primary">升级 +1</button>
+            <button id="btn-quick-lv10" class="btn btn-sm btn-gold">+10</button>
+            <button id="btn-quick-bt" class="btn btn-sm btn-fire hidden">突破</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Pane: 5 Clean Tabs + Scrollable Content -->
+      <div class="drawer-pane">
+        <nav class="nav-tabs">
+          <button class="nav-tab active" data-tab="team">⚔️ 编队养成 <span id="dot-team" class="red-dot hidden"></span></button>
+          <button class="nav-tab" data-tab="recruit">🎰 点将招募 <span id="dot-recruit" class="red-dot hidden"></span></button>
+          <button class="nav-tab" data-tab="tower">🗼 通天燃塔</button>
+          <button class="nav-tab" data-tab="codex">📖 图鉴</button>
+          <button class="nav-tab" data-tab="events">🔥 燃能活动 <span id="dot-events" class="red-dot hidden"></span></button>
+        </nav>
+
+        <main class="tab-content">
+          <!-- 1. Formation & Uncapped General Progression (Dual-Pane: Formation+Roster | Inspector) -->
+          <section id="tab-team" class="panel active dual-pane">
+            <div class="pane-col">
+              <div class="card">
+                <div class="card-title">
+                  <span>五虎上阵编队</span>
+                  <span id="aura-badge" class="badge badge-gold">无阵营光环</span>
+                </div>
+                <div class="formation-board">
+                  <div class="form-col">
+                    <div class="col-label">前排（优先承伤）</div>
+                    <div id="slot-1" class="form-slot" data-slot="1"></div>
+                    <div id="slot-2" class="form-slot" data-slot="2"></div>
+                  </div>
+                  <div class="form-col">
+                    <div class="col-label">后排（核心输出 / 辅助）</div>
+                    <div id="slot-3" class="form-slot" data-slot="3"></div>
+                    <div id="slot-4" class="form-slot" data-slot="4"></div>
+                    <div id="slot-5" class="form-slot" data-slot="5"></div>
+                  </div>
+                </div>
+                <div class="hint">点击任意阵位，再点击下方已拥有武将即可上阵或换位；右侧直接查看与升级所选武将。</div>
+              </div>
+
+              <div class="card">
+                <div class="card-title">
+                  <span>已拥有武将 (<span id="owned-count">0</span>/100)</span>
+                  <div class="filter-row compact" id="roster-filters">
+                    <button class="filter-btn active" data-rf="all">全</button>
+                    <button class="filter-btn" data-rf="qun">群</button>
+                    <button class="filter-btn" data-rf="wei">魏</button>
+                    <button class="filter-btn" data-rf="shu">蜀</button>
+                    <button class="filter-btn" data-rf="wu">吴</button>
+                  </div>
+                </div>
+                <div id="owned-roster" class="roster-grid"></div>
+              </div>
+            </div>
+
+            <div class="pane-col">
+              <div id="general-inspector" class="card hidden"></div>
+            </div>
+          </section>
+
+          <!-- 2. Gacha Altar (Dual-Pane: Altar Controls | Pull Results) -->
+          <section id="tab-recruit" class="panel dual-pane">
+            <div class="pane-col">
+              <div class="card">
+                <div class="card-title">算力点将台（百将全池 · 烧Token获火种）</div>
+                <div class="pity-row">
+                  <span>SSR+ 小保底: <b id="pity-ssr">0 / 50</b></span>
+                  <span>UR 大保底: <b id="pity-ur">0 / 100</b></span>
+                </div>
+                <div class="hint">概率：UR 1.5% · SSR 8.5% · SR 30% · R 60%。满星溢出自动返还火种！</div>
+                <div class="wishlist-box">
+                  <div class="wish-row">
+                    <label>UR 心愿:</label>
+                    <select id="wish-ur"></select>
+                    <label>SSR 心愿:</label>
+                    <select id="wish-ssr-1"></select>
+                    <select id="wish-ssr-2"></select>
+                    <button id="btn-save-wish" class="btn btn-sm">保存心愿</button>
+                  </div>
+                </div>
+                <div class="btn-row">
+                  <button id="btn-pull-1" class="btn btn-primary">单抽 (100 ✨)</button>
+                  <button id="btn-pull-10" class="btn btn-gold">十连抽 (950 ✨ · 必出SR+)</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="pane-col">
+              <div class="card fill-card">
+                <div class="card-title">点将结果展示</div>
+                <div id="gacha-results" class="gacha-results">
+                  <div class="hint">点击左侧单抽或十连抽，将在此直接展示招募结果与碎片转化。</div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- 3. Infinite Tower (Dual-Pane: Floor Preview | Ladder & Tips) -->
+          <section id="tab-tower" class="panel dual-pane">
+            <div class="pane-col">
+              <div class="card">
+                <div class="card-title">
+                  <span id="tower-heading">通天燃塔 1-1层</span>
+                  <span id="tower-affix-badge" class="badge">标准战阵</span>
+                </div>
+                <p id="tower-affix-desc" class="hint"></p>
+                <div id="tower-enemies" class="enemy-preview-row"></div>
+                <div class="reward-strip" id="tower-reward-preview"></div>
+                <div class="btn-row">
+                  <button id="btn-tower-panel-auto" class="btn btn-primary">🗼 自动连爬燃塔</button>
+                  <button id="btn-tower-panel-once" class="btn btn-ghost">⚔️ 单次挑战</button>
+                  <button id="btn-tower-panel-retry10" class="btn btn-accent">🎲 连试10次（赌控制链）</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="pane-col">
+              <div class="card">
+                <div class="card-title">燃塔进度与爬塔秘籍</div>
+                <div id="tower-ladder" class="tower-ladder"></div>
+                <p class="hint">通天燃塔专注产出大量<b>🪙铜钱</b>与整层武将碎片；卡层时可将 1级郭嘉/蔡文姬/魏延 放 1 号位再用「连试10次」偷渡过层！</p>
+              </div>
+            </div>
+          </section>
+
+          <!-- 4. 100-General & Map Codex (Dual-Pane: Codex List | Detail Preview) -->
+          <section id="tab-codex" class="panel dual-pane">
+            <div class="pane-col">
+              <div class="card">
+                <div class="card-title">
+                  <div class="codex-subtabs">
+                    <button class="subtab-btn active" data-codex-sub="generals">⚔️ 百将图鉴 (<span id="codex-unlocked-cnt">0</span>/100)</button>
+                    <button class="subtab-btn" data-codex-sub="maps">🗺️ 地图图鉴 (<span id="codex-map-cnt">1</span>/11)</button>
+                  </div>
+                  <span id="codex-bonus-text" class="badge badge-gold">图鉴全属性 +0%</span>
+                </div>
+
+                <div id="codex-generals-view">
+                  <div class="filter-row">
+                    <button class="filter-btn active" data-faction="all">全部(100)</button>
+                    <button class="filter-btn" data-faction="qun">群雄(25)</button>
+                    <button class="filter-btn" data-faction="wei">魏国(25)</button>
+                    <button class="filter-btn" data-faction="shu">蜀国(25)</button>
+                    <button class="filter-btn" data-faction="wu">吴国(25)</button>
+                  </div>
+                  <div class="filter-row">
+                    <button class="filter-btn active" data-rarity="all">全部品级</button>
+                    <button class="filter-btn" data-rarity="UR">UR 无双</button>
+                    <button class="filter-btn" data-rarity="SSR">SSR 神将</button>
+                    <button class="filter-btn" data-rarity="SR">SR 名将</button>
+                    <button class="filter-btn" data-rarity="R">R 良将</button>
+                  </div>
+                  <div id="codex-grid" class="codex-grid"></div>
+                </div>
+
+                <div id="codex-maps-view" class="hidden">
+                  <p class="hint">每突破 <b>100 关</b>自动解锁并切入新地图；可随时切换回任意已解锁地图，到达下一百关里程碑时自动切入新地图。</p>
+                  <div id="map-codex-grid" class="map-codex-grid"></div>
+                </div>
+              </div>
+            </div>
+
+            <div class="pane-col">
+              <div id="codex-detail" class="card"></div>
+            </div>
+          </section>
+
+          <!-- 5. Token Burn Log & Restrained Weekly Events (Dual-Pane: Events+Save | Token Log) -->
+          <section id="tab-events" class="panel dual-pane">
+            <div class="pane-col">
+              <div class="card">
+                <div class="card-title">
+                  <span id="weekly-title">本周循环活动</span>
+                  <span id="weekly-progress" class="badge">0</span>
+                </div>
+                <p id="weekly-desc" class="hint"></p>
+                <div id="weekly-milestones" class="milestone-list"></div>
+              </div>
+
+              <div class="card">
+                <div class="card-title">存档管理</div>
+                <p id="save-path-info" class="hint mono"></p>
+                <div class="btn-row" style="margin-top:6px">
+                  <button id="btn-reset-save" class="btn btn-sm" title="清空关卡与武将回到第1关开荒（需点两次确认）">🔄 重置存档（体验百将慢节奏开荒）</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="pane-col">
+              <div class="card fill-card">
+                <div class="card-title">最近 Token 燃烧入账日志（1.5 火种 / 1K当量）</div>
+                <div id="receipt-list" class="receipt-list"></div>
+              </div>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <!-- Toast & Modals -->
+    <div id="toast" class="toast hidden"></div>
+    <div id="modal-overlay" class="modal-overlay hidden">
+      <div class="modal-card">
+        <div class="modal-head">
+          <b id="modal-title">详情</b>
+          <button id="modal-close" class="btn btn-sm">✕</button>
+        </div>
+        <div id="modal-body" class="modal-body"></div>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
