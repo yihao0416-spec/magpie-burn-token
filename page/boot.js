@@ -1,69 +1,40 @@
-// CSP-safe Magpie guide page: waits until local HTTP service is ready before redirecting.
+// Magpie blocks fetch on the guide page (connect-src 'none'). Navigate first
+// so the game can load /api/state from its own service.
 const withTimeout = (promise, ms) =>
   Promise.race([
     Promise.resolve(promise).catch(() => null),
     new Promise((resolve) => setTimeout(() => resolve(null), ms)),
   ]);
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
 (async () => {
-  const DEFAULT_PORT = 3580;
-  let port = DEFAULT_PORT;
-
   const theme = await withTimeout(window.magpie?.ready, 350);
   const options = await withTimeout(window.magpie?.options?.get?.(), 350);
-  if (options && Number.isFinite(Number(options.port)) && Number(options.port) > 0) {
-    port = Number(options.port);
-  }
-
-  let service = "";
+  const port = Number(options?.port);
+  const localPort = Number.isInteger(port) && port > 0 && port <= 65535 ? port : 3580;
+  let target = new URL(`http://127.0.0.1:${localPort}/`);
   try {
-    const s = window.magpie?.service;
-    if (typeof s === "string" && /^https?:\/\//.test(s)) service = s;
-  } catch {}
-
-  const q = new URLSearchParams();
-  if (theme && typeof theme.dark === "boolean") q.set("theme", theme.dark ? "dark" : "light");
-  if (theme && typeof theme.lang === "string") q.set("lang", theme.lang);
-  q.set("v", String(Date.now()));
-
-  const baseUrl = service || `http://127.0.0.1:${port}/`;
-  const targetOrigin = new URL(baseUrl).origin;
-  const sep = baseUrl.includes("?") ? "&" : "?";
-  const targetUrl = baseUrl + sep + q.toString();
-
-  const said = document.getElementById("said");
-  let ready = false;
-  for (let i = 0; i < 30; i++) {
-    try {
-      const r = await withTimeout(fetch(`${targetOrigin}/api/state`, { cache: "no-store" }), 600);
-      if (r && r.ok) {
-        ready = true;
-        break;
-      }
-    } catch {}
-    if (said && i >= 1) {
-      said.textContent = `正在启动本地战局服务（127.0.0.1:${port}）…`;
+    const service = window.magpie?.service;
+    if (typeof service === "string" && service.trim()) {
+      const url = new URL(service, location.href);
+      if (url.protocol === "http:" || url.protocol === "https:") target = url;
     }
-    await sleep(350);
+  } catch {
+    // A missing or invalid bridge URL falls back to the local service.
   }
 
-  if (ready) {
-    location.replace(targetUrl);
-    return;
-  }
+  if (typeof theme?.dark === "boolean") target.searchParams.set("theme", theme.dark ? "dark" : "light");
+  if (typeof theme?.lang === "string") target.searchParams.set("lang", theme.lang);
+  target.searchParams.set("v", String(Date.now()));
 
-  if (said) {
-    said.textContent = `战局服务暂未响应（127.0.0.1:${port}），请确认插件已启用`;
-    if (!document.getElementById("boot-retry")) {
-      const btn = document.createElement("button");
-      btn.id = "boot-retry";
-      btn.type = "button";
-      btn.textContent = "重试连接";
-      btn.style.cssText = "margin-left:10px;padding:2px 12px;font:inherit;cursor:pointer;";
-      btn.addEventListener("click", () => location.reload());
-      said.parentNode.appendChild(btn);
-    }
-  }
+  // A WebView can stay on the guide page if the service is still starting.
+  setTimeout(() => {
+    const said = document.getElementById("said");
+    if (!said) return;
+    said.textContent = "战局服务暂未响应，请稍后重试";
+    const retry = document.getElementById("boot-retry");
+    retry.hidden = false;
+    retry.addEventListener("click", () => location.reload());
+  }, 4500);
+
+  location.replace(target.href);
 })();

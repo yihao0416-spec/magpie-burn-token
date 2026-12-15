@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="mbt-asset-ver" content="__ASSET_VER__">
 <title>燃烧吧Token · 百将像素三国挂机</title>
-<link rel="stylesheet" href="app.css">
+<link rel="icon" href="cover.png" type="image/png">
+<link rel="stylesheet" href="app.css?v=__ASSET_VER__">
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -39,10 +40,10 @@
           <span class="group-tag">⚔️打怪</span>
           <div class="res-pill" title="铜钱（仅打怪/挂机/爬塔获得，用于武将升级、突破与装备强化）"><span>🪙 铜钱</span><b id="res-coin">0</b></div>
         </div>
-        <div class="res-group" title="仅消耗真实 Token 获得">
+        <button type="button" id="open-usage" class="res-group" title="查看 Token 消耗与火种入账" aria-label="打开燃能账本">
           <span class="group-tag tag-fire">🔥Token</span>
-          <div class="res-pill" title="火种（仅烧Token获得，用于点将台招募与装备淬炼）"><span>✨ 火种</span><b id="res-spark">0</b></div>
-        </div>
+          <span class="res-pill"><span>✨ 火种</span><b id="res-spark">0</b><span aria-hidden="true">›</span></span>
+        </button>
       </div>
     </header>
 
@@ -108,7 +109,7 @@
           <button class="nav-tab" data-tab="recruit">🎰 点将招募 <span id="dot-recruit" class="red-dot hidden"></span></button>
           <button class="nav-tab" data-tab="tower">🗼 通天燃塔</button>
           <button class="nav-tab" data-tab="codex">📖 图鉴</button>
-          <button class="nav-tab" data-tab="events">🔥 燃能活动 <span id="dot-events" class="red-dot hidden"></span></button>
+          <button class="nav-tab" data-tab="events" title="查看 Token 消耗、火种入账和每周活动">🔥 燃能账本 <span id="dot-events" class="red-dot hidden"></span></button>
         </nav>
 
         <main class="tab-content">
@@ -263,9 +264,68 @@
             </div>
           </section>
 
-          <!-- 5. Token Burn Log & Restrained Weekly Events (Dual-Pane: Events+Save | Token Log) -->
-          <section id="tab-events" class="panel dual-pane">
-            <div class="pane-col">
+          <section id="tab-events" class="panel">
+            <div class="ledger-tools">
+              <div class="ledger-views" role="group" aria-label="燃能活动页面">
+                <button type="button" id="view-usage" aria-pressed="true">燃能账本</button>
+                <button type="button" id="view-weekly" aria-pressed="false">每周活动与存档<span id="dot-weekly" class="red-dot hidden"></span></button>
+              </div>
+              <div id="usage-period" class="ledger-options" role="group" aria-label="统计时段">
+                <button data-period="today" aria-pressed="true">今日</button>
+                <button data-period="yesterday" aria-pressed="false">昨日</button>
+                <button data-period="7d" aria-pressed="false">近 7 天</button>
+                <button data-period="30d" aria-pressed="false">近 30 天</button>
+              </div>
+            </div>
+            <div id="usage-book">
+              <div id="usage-message" role="status" class="hint">正在读取入账记录…</div>
+              <div id="usage-content" class="hidden">
+                <div class="ledger-summary">
+                  <div class="ledger-date"><span id="usage-dates"></span><button type="button" id="usage-rules">换算规则</button></div>
+                  <div class="ledger-numbers">
+                    <div>
+                      <span id="usage-spent-label">今日消耗 Token</span>
+                      <strong id="usage-tokens"></strong>
+                      <small id="usage-requests"></small>
+                    </div>
+                    <span class="ledger-arrow" aria-hidden="true"></span>
+                    <div>
+                      <span id="usage-earned-label">今日获得火种</span>
+                      <strong id="usage-spark"></strong>
+                      <small id="usage-balance"></small>
+                    </div>
+                  </div>
+                  <div class="ledger-note"><span id="usage-effective"></span><span id="usage-rate"></span><span id="usage-coins" class="hidden"></span></div>
+                </div>
+                <div class="card ledger-history">
+                  <div class="ledger-tools">
+                    <b id="usage-chart-title">分时趋势</b>
+                    <div id="usage-metric" class="ledger-options" role="group" aria-label="图表指标">
+                      <button data-metric="tokens" aria-pressed="true">Token</button>
+                      <button data-metric="spark" aria-pressed="false">火种</button>
+                    </div>
+                  </div>
+                  <div id="usage-cursor"></div>
+                  <div id="usage-chart" role="group" aria-labelledby="usage-chart-title"></div>
+                </div>
+                <div class="card ledger-detail">
+                  <div class="ledger-tools">
+                    <div id="usage-mode" class="ledger-views" role="group" aria-label="入账明细分组">
+                      <button data-mode="agents" aria-pressed="true">按应用</button>
+                      <button data-mode="models" aria-pressed="false">按模型</button>
+                      <button data-mode="receipts" aria-pressed="false">逐笔明细</button>
+                    </div>
+                    <div id="usage-pages" class="hidden">
+                      <button type="button" class="btn btn-sm" id="usage-prev">上一页</button>
+                      <span id="usage-page"></span>
+                      <button type="button" class="btn btn-sm" id="usage-next">下一页</button>
+                    </div>
+                  </div>
+                  <div id="usage-rows"></div>
+                </div>
+              </div>
+            </div>
+            <div id="weekly-view" class="hidden">
               <div class="card">
                 <div class="card-title">
                   <span id="weekly-title">本周循环活动</span>
@@ -281,13 +341,6 @@
                 <div class="btn-row" style="margin-top:6px">
                   <button id="btn-reset-save" class="btn btn-sm" title="清空关卡与武将回到第1关开荒（需点两次确认）">🔄 重置存档（体验百将慢节奏开荒）</button>
                 </div>
-              </div>
-            </div>
-
-            <div class="pane-col">
-              <div class="card fill-card">
-                <div class="card-title">最近 Token 燃烧入账日志（1.5 火种 / 1K当量）</div>
-                <div id="receipt-list" class="receipt-list"></div>
               </div>
             </div>
           </section>
@@ -308,6 +361,8 @@
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <script src="battle-effects.js?v=__ASSET_VER__"></script>
+  <script src="usage.js?v=__ASSET_VER__"></script>
+  <script src="app.js?v=__ASSET_VER__"></script>
 </body>
 </html>

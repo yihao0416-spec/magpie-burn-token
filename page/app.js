@@ -1,5 +1,6 @@
 (() => {
   const qs = new URLSearchParams(location.search);
+  const ledgerOnly = qs.get("view") === "usage";
   if (qs.get("theme") === "light") document.body.classList.add("theme-light");
   const PAGE_ASSET_VER = document.querySelector('meta[name="mbt-asset-ver"]')?.content || "";
 
@@ -38,6 +39,7 @@
   let selectedCodexMapId = null;
   let lastBattleResult = null;
   let battlePlaying = false;
+  let pendingVersion = null;
   let resetConfirmArm = false;
 
   const imgCache = new Map();
@@ -144,15 +146,56 @@
     },
   };
 
-  let sceneState = {
+  const effects = createBattleEffects(ctx);
+  const sceneState = {
     bg: "page/backgrounds/bg_hulao.png",
     units: {},
-    floaters: [],
-    particles: [],
-    shake: 0,
-    runScroll: 0,
-    runningForward: false,
+    shakeUntil: 0,
+    runStart: null,
   };
+
+  // Keep impacts, movement and event playback on one clock, including mid-cast speed changes.
+  let clockStart = performance.now();
+  let clockOffset = 0;
+  let rescheduleWait = null;
+  const arenaTime = () => clockOffset + (performance.now() - clockStart) * speed;
+
+  function wait(ms) {
+    const due = arenaTime() + ms;
+    return new Promise(resolve => {
+      let timer;
+      function schedule() {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          rescheduleWait = null;
+          resolve();
+        }, Math.max(0, (due - arenaTime()) / speed));
+      }
+      rescheduleWait = schedule;
+      schedule();
+    });
+  }
+
+  function setUnits(roster) {
+    effects.clear();
+    sceneState.shakeUntil = 0;
+    sceneState.runStart = null;
+    const units = {};
+    for (const u of roster) {
+      const uid = [u.side, u.pos, u.id].join("-");
+      const template = state.catalog.find(g => g.id === u.id);
+      units[uid] = {
+        ...u, uid, ...SLOT_COORDS[u.side][u.pos],
+        kit: u.kit || template?.kit,
+        ultName: template?.skills.find(s => s.type === "ult")?.name,
+        hp: u.stats.hp, maxHp: u.stats.hp, shield: 0, rage: u.startRage || 0,
+        cc: { freeze: 0, stun: 0, silence: 0 },
+        castAt: -Infinity, castDuration: 1, hitAt: -Infinity, deathAt: null,
+      };
+    }
+    sceneState.units = units;
+    return units;
+  }
 
   function setupSceneFromPreview() {
     if (!state || battlePlaying) return;
@@ -160,302 +203,234 @@
       ? state.towerPreview
       : (state.player.stageStuck ? state.farmPreview : state.stagePreview);
     sceneState.bg = preview.bg;
-    const units = {};
-    const genMap = Object.fromEntries(state.generals.map((g) => [g.id, g]));
-    state.formation.forEach((gid, idx) => {
-      if (!gid || !genMap[gid]) return;
-      const g = genMap[gid];
-      const pos = idx + 1;
-      const c = SLOT_COORDS.ally[pos];
-      units[`ally-${pos}-${g.id}`] = {
-        uid: `ally-${pos}-${g.id}`,
-        side: "ally",
-        name: g.name,
-        sprite: g.sprite,
-        x: c.x, y: c.y, baseX: c.x, baseY: c.y,
-        hp: g.stats.hp, maxHp: g.stats.hp, shield: 0, rage: 0, alive: true,
-        berserk: false,
-        cc: { freeze: 0, stun: 0, silence: 0 },
-      };
-    });
-    for (const e of preview.enemies) {
-      const c = SLOT_COORDS.enemy[e.pos];
-      units[`enemy-${e.pos}-${e.id}`] = {
-        uid: `enemy-${e.pos}-${e.id}`,
-        side: "enemy",
-        name: e.name,
-        sprite: e.sprite,
-        x: c.x, y: c.y, baseX: c.x, baseY: c.y,
-        hp: e.stats.hp, maxHp: e.stats.hp, shield: 0, rage: e.startRage || 0, alive: true,
-        berserk: false,
-        cc: { freeze: 0, stun: 0, silence: 0 },
-      };
-    }
-    sceneState.units = units;
+    const allies = state.formation.map((id, idx) => {
+      const g = state.generals.find(g => g.id === id);
+      return g && { ...g, side: "ally", pos: idx + 1 };
+    }).filter(Boolean);
+    setUnits([...allies, ...preview.enemies.map(e => ({ ...e, side: "enemy" }))]);
   }
 
-  function spawnParticles(x, y, color, count = 10) {
-    for (let i = 0; i < count; i++) {
-      const ang = Math.random() * Math.PI * 2;
-      const spd = 1.0 + Math.random() * 3.0;
-      sceneState.particles.push({
-        x, y,
-        vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 0.9,
-        life: 32,
-        color,
-        size: 3 + Math.random() * 3,
-      });
+  function drawUnit(u, now, baseSize, sx, sy) {
+    const depth = 0.90 + Math.max(0, Math.min(1, (u.y - 224) / 72)) * 0.14;
+    const size = u.size = Math.round(baseSize * depth);
+    const dir = u.side === "ally" ? 1 : -1;
+    const casting = (now - u.castAt) / u.castDuration;
+    const hit = Math.max(0, 1 - (now - u.hitAt) / 210);
+    const fade = u.deathAt === null ? 0 : Math.min(1, (now - u.deathAt) / 240);
+    const running = sceneState.runStart !== null && u.side === "ally";
+    const stride = u.cc.freeze ? 0 : running
+      ? Math.abs(Math.sin(now / 110 + u.x)) * 5 * sy
+      : Math.sin(now / 290 + u.x) * 2 * sy;
+    // Wind up, dash, then settle back onto the original tile.
+    let move = 0;
+    if (!u.cc.freeze && casting < 1.35) {
+      if (casting < 0.36) move = -8 * Math.sin(casting / 0.36 * Math.PI);
+      else if (casting <= 1) move = 38 * Math.sin((casting - 0.36) / 0.64 * Math.PI / 2);
+      else move = 38 * (1 - (casting - 1) / 0.35) ** 2;
     }
+    const px = u.px = Math.round(u.x * sx + dir * (move - hit * 13) * size / 60);
+    const py = u.py = Math.round(u.y * sy + 6 * sy - stride - size * 0.5);
+    if (fade === 1) return;
+    ctx.save();
+    ctx.globalAlpha = 1 - fade;
+    ctx.fillStyle = "rgba(0,0,0,0.45)";
+    ctx.beginPath();
+    ctx.ellipse(px, u.y * sy + 4 * sy, size * 0.3, size * 0.09, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const sp = loadImg(u.sprite);
+    if (sp && sp.complete && sp.naturalWidth > 0) {
+      ctx.save();
+      ctx.translate(px, py - fade * 14);
+      ctx.rotate(dir * (move / 420 - hit * 0.14 - fade * 0.6));
+      if (u.side === "enemy" && !u.sprite.includes("enemies/")) ctx.scale(-1, 1);
+      if (hit > 0.58) ctx.filter = "brightness(1.85)";
+      ctx.drawImage(sp, -size / 2, -size / 2, size, size);
+      ctx.restore();
+    }
+    if (u.deathAt === null) effects.status(u, now);
+    ctx.restore();
   }
 
-  function renderArenaFrame(ts) {
+  function drawVitals(u) {
+    const bw = Math.max(38, Math.round(u.size * 0.72));
+    const bx = Math.round(u.px - bw / 2);
+    const by = Math.round(u.py - u.size * 0.65 - 4);
+    ctx.fillStyle = "rgba(0,0,0,0.8)";
+    ctx.fillRect(bx - 1, by - 1, bw + 2, 10);
+    ctx.fillStyle = u.side === "ally" ? "#22c55e" : "#ef4444";
+    ctx.fillRect(bx, by, Math.round(bw * u.hp / u.maxHp), 6);
+    if (u.shield > 0) {
+      ctx.fillStyle = "#ffe291";
+      ctx.fillRect(bx, by, Math.ceil(bw * Math.min(1, u.shield / u.maxHp)), 2);
+    }
+    ctx.fillStyle = "#f59e0b";
+    ctx.fillRect(bx, by + 6, Math.round(bw * Math.min(1, u.rage / 100)), 2);
+    ctx.font = 'bold ' + Math.max(10, Math.round(u.size * 0.18)) + 'px sans-serif';
+    ctx.textAlign = "center";
+    const y = u.py + Math.round(u.size * 0.5) + 9;
+    ctx.fillStyle = "rgba(0,0,0,0.88)";
+    ctx.fillText(u.name, u.px + 1, y + 1);
+    ctx.fillStyle = "#fff";
+    ctx.fillText(u.name, u.px, y);
+  }
+
+  function renderArenaFrame() {
+    const now = arenaTime();
     const cw = canvas.width;
     const ch = canvas.height;
     const sx = cw / BASE_W;
     const sy = ch / BASE_H;
-    const baseSpriteSize = Math.round(Math.min(cw / 9.2, ch / 4.7));
-
-    ctx.clearRect(0, 0, cw, ch);
-    ctx.save();
-    if (sceneState.shake > 0) {
-      ctx.translate((Math.random() - 0.5) * sceneState.shake, (Math.random() - 0.5) * sceneState.shake);
-      sceneState.shake = Math.max(0, sceneState.shake - 0.55);
-    }
-
-    if (sceneState.runningForward) {
-      sceneState.runScroll += 3.2 * speed;
-    }
-
+    const baseSize = Math.round(Math.min(cw / 9.2, ch / 4.7));
+    const scroll = sceneState.runStart === null ? 0 : (now - sceneState.runStart) * 0.19;
     const bgImg = loadImg(sceneState.bg);
     if (bgImg && bgImg.complete && bgImg.naturalWidth > 0) {
-      drawCoverImage(bgImg, cw, ch, sceneState.runScroll);
+      drawCoverImage(bgImg, cw, ch, scroll);
     } else {
       ctx.fillStyle = "#1b141c";
       ctx.fillRect(0, 0, cw, ch);
     }
-
     const grad = ctx.createLinearGradient(0, ch * 0.35, 0, ch);
     grad.addColorStop(0, "rgba(0,0,0,0.05)");
     grad.addColorStop(1, "rgba(0,0,0,0.42)");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, cw, ch);
-
+    ctx.save();
+    const shake = Math.max(0, sceneState.shakeUntil - now) / 36;
+    if (shake) ctx.translate(Math.sin(now * 0.11) * shake, Math.cos(now * 0.07) * shake * 0.6);
     const list = Object.values(sceneState.units).sort((a, b) => a.y - b.y);
-    for (const u of list) {
-      if (!u.alive) continue;
-      // Slower, weightier interpolation so lunges and knockbacks read clearly
-      u.x += (u.baseX - u.x) * 0.14;
-      u.y += (u.baseY - u.y) * 0.14;
-
-      const depthScale = 0.90 + Math.max(0, Math.min(1, (u.y - 224) / 72)) * 0.14;
-      const spriteSize = Math.round(baseSpriteSize * depthScale);
-      const px = u.x * sx;
-      const py = u.y * sy;
-      const stride = sceneState.runningForward && u.side === "ally"
-        ? Math.abs(Math.sin(ts / 110 + u.baseX)) * 5 * sy
-        : Math.sin(ts / 290 + u.baseX) * 2 * sy;
-
-      ctx.fillStyle = "rgba(0,0,0,0.45)";
-      ctx.beginPath();
-      ctx.ellipse(px, py + 4 * sy, spriteSize * 0.3, spriteSize * 0.09, 0, 0, Math.PI * 2);
-      ctx.fill();
-
-      if (u.berserk) {
-        ctx.strokeStyle = "#ef4444";
-        ctx.lineWidth = 3;
-        ctx.beginPath();
-        ctx.ellipse(px, py - spriteSize * 0.4, spriteSize * 0.45, spriteSize * 0.48, 0, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-
-      const sp = loadImg(u.sprite);
-      if (sp && sp.complete && sp.naturalWidth > 0) {
-        ctx.save();
-        if (u.side === "enemy" && !u.sprite.includes("enemies/")) {
-          ctx.translate(px, py - spriteSize + 6 * sy - stride);
-          ctx.scale(-1, 1);
-          ctx.drawImage(sp, -spriteSize / 2, 0, spriteSize, spriteSize);
-        } else {
-          ctx.drawImage(sp, px - spriteSize / 2, py - spriteSize + 6 * sy - stride, spriteSize, spriteSize);
-        }
-        ctx.restore();
-      }
-
-      if (u.cc.freeze > 0) {
-        ctx.fillStyle = "rgba(56, 189, 248, 0.35)";
-        ctx.fillRect(px - spriteSize * 0.36, py - spriteSize * 0.85 - stride, spriteSize * 0.72, spriteSize * 0.85);
-      } else if (u.cc.stun > 0) {
-        ctx.fillStyle = "#facc15";
-        ctx.font = `bold ${Math.max(11, Math.round(spriteSize * 0.18))}px sans-serif`;
-        ctx.fillText("💫晕", px - 14, py - spriteSize - stride);
-      }
-
-      const bw = Math.max(44, Math.round(spriteSize * 0.72));
-      const bx = px - bw / 2;
-      const by = py - spriteSize - 4 - stride;
-      ctx.fillStyle = "rgba(0,0,0,0.8)";
-      ctx.fillRect(bx - 1, by - 1, bw + 2, 10);
-      const hpPct = Math.max(0, Math.min(1, u.hp / Math.max(1, u.maxHp)));
-      ctx.fillStyle = u.side === "ally" ? "#22c55e" : "#ef4444";
-      ctx.fillRect(bx, by, Math.round(bw * hpPct), 6);
-      const ragePct = Math.max(0, Math.min(1, u.rage / 100));
-      ctx.fillStyle = "#f59e0b";
-      ctx.fillRect(bx, by + 6, Math.round(bw * ragePct), 2);
-
-      ctx.font = `bold ${Math.max(10, Math.round(spriteSize * 0.18))}px sans-serif`;
-      ctx.textAlign = "center";
-      ctx.fillStyle = "rgba(0,0,0,0.88)";
-      ctx.fillText(u.name, px + 1, py + Math.max(13, Math.round(14 * sy)) + 1);
-      ctx.fillStyle = "#fff";
-      ctx.fillText(u.name, px, py + Math.max(13, Math.round(14 * sy)));
-    }
-
-    for (let i = sceneState.particles.length - 1; i >= 0; i--) {
-      const p = sceneState.particles[i];
-      p.x += p.vx;
-      p.y += p.vy;
-      p.vy += 0.11;
-      p.life--;
-      ctx.fillStyle = p.color;
-      ctx.fillRect(p.x * sx, p.y * sy, p.size * Math.min(sx, sy), p.size * Math.min(sx, sy));
-      if (p.life <= 0) sceneState.particles.splice(i, 1);
-    }
-
-    for (let i = sceneState.floaters.length - 1; i >= 0; i--) {
-      const f = sceneState.floaters[i];
-      f.y -= 0.55;
-      f.life--;
-      const fontSz = Math.round((f.big ? 16 : 12) * Math.max(1, Math.min(sx, sy) * 0.88));
-      ctx.font = `bold ${fontSz}px sans-serif`;
-      ctx.textAlign = "center";
-      ctx.fillStyle = "#000";
-      ctx.fillText(f.text, f.x * sx + 1, f.y * sy + 1);
-      ctx.fillStyle = f.color;
-      ctx.fillText(f.text, f.x * sx, f.y * sy);
-      if (f.life <= 0) sceneState.floaters.splice(i, 1);
-    }
-
+    for (const u of list) drawUnit(u, now, baseSize, sx, sy);
+    for (const u of list) if (u.deathAt === null) drawVitals(u);
+    effects.paint(now);
     ctx.restore();
     requestAnimationFrame(renderArenaFrame);
   }
   requestAnimationFrame(renderArenaFrame);
 
-  // Relaxed, readable 1x battle pacing (user requested slower combat animation)
+  const statusNames = { freeze: "冰冻", stun: "眩晕", silence: "沉默", burn: "灼烧", poison: "中毒", bleed: "流血" };
+  const dotKinds = new Set(["burn", "poison", "bleed"]);
+
+  // Use actual hits in this action, excluding counterattacks and turn-start damage.
+  function actionTargets(events, index, units, healing) {
+    const source = units[events[index].source];
+    const targets = new Set();
+    for (let i = index + 1; i < events.length; i++) {
+      const e = events[i];
+      if (e.type === "action" || e.type === "round" || e.type === "skip") break;
+      const target = units[e.target];
+      if (!target) continue;
+      if (healing && e.type === "heal" && target.side === source.side) targets.add(target);
+      if (e.type === "dmg" && e.source === source.uid && !dotKinds.has(e.tag)) targets.add(target);
+    }
+    return [...targets];
+  }
+
+  function thaw(unit, now) {
+    if (!unit.cc.freeze) return;
+    unit.cc.freeze = 0;
+    effects.flash(unit, "shatter", now, true);
+  }
+
   async function playBattleReplay(battle, bg, title, { playRunForward = false, lootCoin = 0 } = {}) {
     battlePlaying = true;
     sceneState.bg = bg;
-    sceneState.runningForward = false;
-    sceneState.runScroll = 0;
-
-    const units = {};
-    for (const u of battle.initialUnits) {
-      const uid = `${u.side}-${u.pos}-${u.id}`;
-      const c = SLOT_COORDS[u.side][u.pos];
-      units[uid] = {
-        uid,
-        side: u.side,
-        name: u.name,
-        sprite: u.sprite,
-        x: c.x, y: c.y, baseX: c.x, baseY: c.y,
-        hp: u.stats.hp, maxHp: u.stats.hp, shield: 0, rage: u.startRage || 0, alive: true,
-        berserk: false,
-        cc: { freeze: 0, stun: 0, silence: 0 },
-      };
-    }
-    sceneState.units = units;
+    const units = setUnits(battle.initialUnits);
     const banner = $("battle-banner");
     banner.textContent = title;
     banner.classList.remove("hidden");
-
-    const wait = (ms) => new Promise((r) => setTimeout(r, Math.max(40, ms / speed)));
-
-    for (const ev of battle.events) {
+    let attackSource;
+    let attackKind;
+    let ultimate = false;
+    for (const [index, ev] of battle.events.entries()) {
+      const src = units[ev.source];
+      const tgt = units[ev.target];
+      const now = arenaTime();
       if (ev.type === "round") {
-        banner.textContent = `${title} · 第 ${ev.round} / 15 回合`;
+        banner.textContent = title + " · 第 " + ev.round + " / 15 回合";
         await wait(260);
-      } else if (ev.type === "action") {
-        const src = units[ev.source];
-        if (src) {
-          src.x += src.side === "ally" ? 54 : -54;
-          if (ev.kind === "ult") {
-            src.rage = 0;
-            sceneState.shake = 9;
-            spawnParticles(src.x, src.y - 30, "#fbbf24", 18);
-            sceneState.floaters.push({ x: src.x, y: src.y - 80, text: `⚡${src.name}·${ev.name}`, color: "#fde047", life: 54, big: true });
-            await wait(650);
-          } else {
-            src.rage = Math.min(100, src.rage + 50);
-            await wait(340);
-          }
+      } else if (ev.type === "action" && src) {
+        ultimate = ev.kind === "ult";
+        attackSource = src;
+        attackKind = ultimate ? effects.element(src) : "hit";
+        const name = ultimate ? src.ultName || ev.name : null;
+        const targets = actionTargets(battle.events, index, units, attackKind === "heal");
+        src.rage = ultimate ? 0 : Math.min(100, src.rage + 50);
+        src.castAt = now;
+        src.castDuration = ultimate ? 650 : 340;
+        effects.cast(src, targets, attackKind, name, now, src.castDuration);
+        await wait(src.castDuration);
+        if (src.cc.silence) src.cc.silence--;
+      } else if (ev.type === "dmg" && tgt) {
+        const dot = dotKinds.has(ev.tag);
+        const major = !dot && ultimate && attackSource === src;
+        const kind = dot ? ev.tag : major ? attackKind : "hit";
+        tgt.hp = ev.hp;
+        tgt.shield = ev.shield ?? Math.max(0, tgt.shield - ev.val);
+        if (!dot) {
+          tgt.hitAt = now;
+          tgt.rage = Math.min(100, tgt.rage + 20);
         }
-      } else if (ev.type === "dmg") {
-        const tgt = units[ev.target];
-        if (tgt) {
-          tgt.hp = ev.hp;
-          tgt.x += tgt.side === "ally" ? -14 : 14;
-          spawnParticles(tgt.x, tgt.y - 28, ev.crit ? "#f59e0b" : "#ef4444", ev.crit ? 14 : 6);
-          sceneState.floaters.push({
-            x: tgt.x + (Math.random() - 0.5) * 20,
-            y: tgt.y - 54,
-            text: (ev.crit ? "暴!" : "") + fmtNum(ev.val),
-            color: ev.crit ? "#fde047" : "#f87171",
-            life: 50,
-            big: ev.crit,
-          });
+        if (major || ev.crit) sceneState.shakeUntil = now + 130;
+        effects.flash(tgt, kind, now, major || ev.crit);
+        const prefix = dot ? statusNames[kind] + " " : ev.crit ? "暴击 " : "";
+        const color = dot ? effects.colors[kind] : ev.crit ? "#ffdf62" : "#ff8980";
+        effects.label(tgt, prefix + fmtNum(ev.val), color, now, ev.crit);
+      } else if (ev.type === "heal" && tgt) {
+        tgt.hp = ev.hp;
+        effects.flash(tgt, "heal", now, true);
+        effects.label(tgt, "+" + fmtNum(ev.val), effects.colors.heal, now);
+      } else if (ev.type === "shield" && tgt) {
+        tgt.shield = ev.shield;
+        effects.flash(tgt, "shield", now, true);
+        effects.label(tgt, "护盾 +" + fmtNum(ev.val), effects.colors.shield, now);
+      } else if (ev.type === "cc" && tgt) {
+        if (ev.kind === "freeze" && !tgt.cc.freeze) tgt.frozenAt = now;
+        tgt.cc[ev.kind] = Math.max(tgt.cc[ev.kind], ev.turns);
+        const kind = ev.kind === "freeze" ? "frost" : ev.kind;
+        effects.flash(tgt, kind, now);
+        effects.label(tgt, statusNames[ev.kind], effects.colors[kind], now);
+      } else if (ev.type === "dot_apply" && tgt) {
+        effects.label(tgt, statusNames[ev.kind], effects.colors[ev.kind], now);
+      } else if (ev.type === "skip" && tgt) {
+        await wait(tgt.cc.freeze ? 320 : 180);
+        if (tgt.cc.freeze === 1) thaw(tgt, arenaTime());
+        else if (tgt.cc.freeze) tgt.cc.freeze--;
+        if (tgt.cc.stun) tgt.cc.stun--;
+      } else if (ev.type === "death" && tgt) {
+        tgt.deathAt = now;
+        if (tgt.cc.freeze) thaw(tgt, now);
+        else effects.flash(tgt, "down", now, true);
+        await wait(180);
+      } else if (ev.type === "skill" && src) {
+        if (ev.name === "心魔狂暴" || ev.name === "背水逆袭") src.berserk = true;
+        if (ev.name === "单骑救主") {
+          thaw(src, now);
+          src.cc.silence = src.cc.stun = 0;
         }
-      } else if (ev.type === "heal") {
-        const tgt = units[ev.target];
-        if (tgt) {
-          tgt.hp = ev.hp;
-          sceneState.floaters.push({ x: tgt.x, y: tgt.y - 54, text: "+" + fmtNum(ev.val), color: "#4ade80", life: 46 });
-        }
-      } else if (ev.type === "cc") {
-        const tgt = units[ev.target];
-        if (tgt) {
-          tgt.cc[ev.kind] = ev.turns;
-          const lbl = ev.kind === "freeze" ? "❄️冰冻" : ev.kind === "stun" ? "💫眩晕" : "🔇沉默";
-          sceneState.floaters.push({ x: tgt.x, y: tgt.y - 72, text: lbl, color: "#38bdf8", life: 52 });
-        }
-      } else if (ev.type === "skip") {
-        const tgt = units[ev.target];
-        if (tgt && tgt.cc[ev.kind] > 0) tgt.cc[ev.kind]--;
-        await wait(160);
-      } else if (ev.type === "death") {
-        const tgt = units[ev.target];
-        if (tgt) {
-          tgt.alive = false;
-          spawnParticles(tgt.x, tgt.y - 28, "#ffffff", 16);
-          await wait(180);
-        }
-      } else if (ev.type === "skill") {
-        const src = units[ev.source];
-        if (src) {
-          if (ev.name === "心魔狂暴" || ev.name === "背水逆袭") src.berserk = true;
-          sceneState.shake = 11;
-          sceneState.floaters.push({ x: src.x, y: src.y - 84, text: `🔥${ev.name}`, color: "#fb923c", life: 56, big: true });
-          await wait(320);
-        }
+        const kind = ev.name === "遗计冰封" ? "frost" : src.berserk ? "fury" : "shield";
+        effects.cast(src, actionTargets(battle.events, index, units, false), kind, ev.name, now, 420);
+        await wait(420);
+      } else if (ev.type === "buff" && tgt) {
+        effects.label(tgt, ev.tag, effects.colors.shield, now);
+      } else if (ev.type === "rage_drain" && tgt) {
+        tgt.rage = Math.max(0, tgt.rage - ev.val);
+        effects.label(tgt, "减怒", effects.colors.shadow, now);
       }
     }
 
     if (battle.win && lootCoin > 0) {
-      sceneState.floaters.push({ x: 320, y: 120, text: `🪙 +${fmtNum(lootCoin)} 铜钱`, color: "#fde047", life: 55, big: true });
+      effects.label(null, "+" + fmtNum(lootCoin) + " 铜钱", "#fde047", arenaTime(), true);
     }
-
     if (battle.win && playRunForward) {
       banner.textContent = "🎉 过关！奔赴下一战…";
-      sceneState.runningForward = true;
+      sceneState.runStart = arenaTime();
       await wait(900);
-      sceneState.runningForward = false;
-      sceneState.runScroll = 0;
+      sceneState.runStart = null;
     } else if (!battle.win) {
       banner.textContent = "⚔️ 战败 · 转为挂机刷小怪赚铜钱";
       await wait(1200);
     } else {
       await wait(550);
     }
-
     banner.classList.add("hidden");
     battlePlaying = false;
   }
@@ -469,9 +444,14 @@
 
     while (true) {
       try {
-        if (!state) {
+        if (!state || battlePlaying) {
           await sleep(300);
           continue;
+        }
+        // The server has already settled the last battle. Reload before requesting another.
+        if (pendingVersion && !(arenaMode === "stage" && pendingStageChallenge)) {
+          reloadPage(pendingVersion);
+          return;
         }
 
         if (arenaMode === "stage") {
@@ -595,6 +575,7 @@
     const ev = state.weeklyEvent;
     const canClaimWeek = ev.milestones.some((ms, i) => ev.progress >= ms.target && !ev.claimed.includes(i));
     $("dot-events").classList.toggle("hidden", !canClaimWeek);
+    $("dot-weekly").classList.toggle("hidden", !canClaimWeek);
 
     const preview = arenaMode === "tower"
       ? state.towerPreview
@@ -932,6 +913,8 @@
     `;
   }
 
+  const usage = createUsageLedger(api, openModal);
+
   function renderEventsTab() {
     const ev = state.weeklyEvent;
     $("weekly-title").textContent = ev.name;
@@ -950,16 +933,7 @@
         </div>`;
     }).join("");
 
-    $("receipt-list").innerHTML = state.recentReceipts.length === 0
-      ? `<div class="hint">暂无记录。使用 AI 对话消耗真实 Token 时，每 20 秒会自动按 1.5 火种/1K当量 转化入账并点燃火把！</div>`
-      : state.recentReceipts.map((r) => {
-        const timeStr = new Date(r.t_ms).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-        return `
-          <div class="receipt-item">
-            <div><b>${r.agent}</b> · <span class="muted">${r.model}</span> (${timeStr})</div>
-            <div>🔥 ${fmtNum(r.raw_tokens)} → ✨+${r.spark}</div>
-          </div>`;
-      }).join("");
+    usage.update(state);
 
     $("save-path-info").textContent = `存档数据库：${state.dbPath}`;
   }
@@ -975,16 +949,44 @@
     setupSceneFromPreview();
   }
 
+  function reloadPage(version) {
+    qs.set("v", version);
+    if (state) {
+      qs.set("tab", document.querySelector(".nav-tab.active").dataset.tab);
+      qs.set("arena", towerAutoClimb && arenaMode === "tower" ? "climb" : arenaMode);
+      qs.set("speed", String(speed));
+    }
+    location.replace(location.pathname + "?" + qs.toString());
+  }
+
   async function refreshState() {
+    const duringReplay = battlePlaying;
     try {
       const data = await api("/api/state");
       if (PAGE_ASSET_VER && PAGE_ASSET_VER !== "__ASSET_VER__" && data.assetVersion && data.assetVersion !== PAGE_ASSET_VER) {
-        location.replace(location.pathname + "?v=" + encodeURIComponent(data.assetVersion));
+        if (idleLoopStarted) pendingVersion = data.assetVersion;
+        else reloadPage(data.assetVersion);
+        return;
+      }
+      // Check the version even during continuous autoplay, but never replace a live replay's snapshot.
+      if (duringReplay || battlePlaying) return;
+      // A direct ledger link can be open alongside Magpie without running a second battle loop.
+      if (ledgerOnly) {
+        usage.update(data);
+        if (!$("tab-events").classList.contains("active")) openMainTab("events");
         return;
       }
       state = data;
       renderAll();
-      if (!idleLoopStarted) runIdleLoop();
+      if (!idleLoopStarted) {
+        if (["tower", "climb"].includes(qs.get("arena"))) {
+          towerAutoClimb = qs.get("arena") === "climb";
+          $("mode-tower-btn").click();
+        }
+        const tab = qs.get("tab");
+        if (tab && $("tab-" + tab)?.classList.contains("panel")) openMainTab(tab);
+        runIdleLoop();
+      }
     } catch (e) {
       showToast("⚠️ 连接战局服务失败：" + (e?.message ?? e));
     }
@@ -1030,6 +1032,7 @@
   function openMainTab(tabId, subTab = null) {
     document.querySelectorAll(".nav-tab").forEach((t) => t.classList.toggle("active", t.dataset.tab === tabId));
     document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === `tab-${tabId}`));
+    if (tabId === "events") usage.open();
     if (tabId === "codex" && subTab) {
       codexSubTab = subTab;
       renderCodexTab();
@@ -1039,6 +1042,11 @@
   document.querySelectorAll(".nav-tab").forEach((tab) => {
     tab.onclick = () => openMainTab(tab.dataset.tab);
   });
+
+  $("open-usage").onclick = () => {
+    openMainTab("events");
+    $("view-usage").scrollIntoView({ block: "nearest" });
+  };
 
   if ($("arena-map-pill")) {
     $("arena-map-pill").onclick = () => {
@@ -1110,7 +1118,10 @@
   };
 
   $("btn-speed").onclick = () => {
+    clockOffset = arenaTime();
+    clockStart = performance.now();
     speed = speed === 1 ? 2 : speed === 2 ? 3 : 1;
+    rescheduleWait?.();
     $("btn-speed").textContent = `${speed}×`;
   };
 
@@ -1256,8 +1267,11 @@
     await runAction("/api/reset", {}, "🔄 存档已重置为第 1 关慢节奏开荒！");
   };
 
+  if (ledgerOnly) document.body.classList.add("ledger-only");
+  if (["2", "3"].includes(qs.get("speed"))) {
+    speed = Number(qs.get("speed"));
+    $("btn-speed").textContent = speed + "×";
+  }
   refreshState();
-  setInterval(() => {
-    if (!battlePlaying) refreshState().catch(() => {});
-  }, 15000);
+  setInterval(refreshState, 15000);
 })();
