@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <defs>
+    <radialGradient id="coinFace" cx="34%" cy="26%" r="82%">
+      <stop offset="0" stop-color="#fff6c2"/>
+      <stop offset="0.36" stop-color="#fcd34d"/>
+      <stop offset="0.76" stop-color="#f59e0b"/>
+      <stop offset="1" stop-color="#b45309"/>
+    </radialGradient>
+    <linearGradient id="coinRim" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff0a8"/>
+      <stop offset="0.42" stop-color="#f59e0b"/>
+      <stop offset="1" stop-color="#7c2d12"/>
+    </linearGradient>
+  </defs>
+  <circle cx="16" cy="16.6" r="14.2" fill="#2a1304" opacity="0.9"/>
+  <circle cx="16" cy="15.5" r="13.4" fill="url(#coinRim)" stroke="#5b2106" stroke-width="1.1"/>
+  <circle cx="16" cy="15.5" r="10.8" fill="url(#coinFace)" stroke="#92400e" stroke-width="0.9"/>
+  <path d="M7.3 11.2 A10.8 10.8 0 0 1 19.4 5.2" fill="none" stroke="#fff9d6" stroke-width="1.6" stroke-linecap="round" opacity="0.9"/>
+  <rect x="11.3" y="10.8" width="9.4" height="9.4" rx="1.5" fill="#4a1f06" stroke="#fde68a" stroke-width="1.15"/>
+  <rect x="12.8" y="12.3" width="6.4" height="6.4" rx="0.8" fill="#241004"/>
+  <circle cx="22.9" cy="22.5" r="1.15" fill="#fff3b0" opacity="0.85"/>
+</svg>

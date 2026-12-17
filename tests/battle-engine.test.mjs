@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { BATTLE_MAPS, GENERALS, GENERAL_MAP, ENEMY_MINIONS, generateMainStageWave, generateTowerFloor, getHighestUnlockedMap, getNewlyUnlockedMap } from "../lib/catalog.mjs";
+import { BATTLE_MAPS, HISTORY_CHAPTERS, GENERALS, GENERAL_MAP, ENEMY_MINIONS, generateMainStageWave, generateTowerFloor, getHighestUnlockedMap, getNewlyUnlockedMap } from "../lib/catalog.mjs";
 import { runBattle, runMultiAttempt } from "../lib/battle-engine.mjs";
 
 const ROOT = process.cwd();
@@ -20,8 +20,10 @@ test("all 100 generals (25 per faction) and 4 enemy sprites exist on disk", () =
     assert.ok(existsSync(join(ROOT, m.sprite)), `Missing enemy sprite: ${m.sprite}`);
   }
   assert.equal(BATTLE_MAPS.length, 11);
-  for (const bm of BATTLE_MAPS) {
+  for (const [index, bm] of BATTLE_MAPS.entries()) {
     assert.ok(existsSync(join(ROOT, bm.bg)), `Missing battle map background: ${bm.bg}`);
+    assert.equal(bm.chapterId, HISTORY_CHAPTERS[index].id, `Map ${bm.id} should match history chapter ${index + 1}`);
+    assert.equal(bm.era, HISTORY_CHAPTERS[index].era, `Map ${bm.id} should expose its era`);
   }
   assert.equal(getHighestUnlockedMap(1).id, "map_1");
   assert.equal(getHighestUnlockedMap(305).id, "map_300");

@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="mbt-asset-ver" content="__ASSET_VER__">
+<meta name="mbt-gm-token" content="__GM_TOKEN__">
 <title>燃烧吧Token · 百将像素三国挂机</title>
 <link rel="icon" href="cover.png" type="image/png">
 <link rel="stylesheet" href="app.css?v=__ASSET_VER__">
@@ -21,7 +22,7 @@
           </div>
         </div>
         <div class="brand-actions">
-          <span id="torch-badge" class="badge badge-torch" title="烧Token自动点燃火把，主线全队攻击加成">🕯️ 火把未燃</span>
+          <button type="button" id="torch-badge" class="badge badge-torch" title="点击打开火把行囊，主线全队攻击加成">🕯️ 火把未燃</button>
           <span id="overheat-badge" class="badge badge-heat">🔥 ×1.0</span>
           <button id="btn-sync" class="btn btn-sm btn-fire" title="立即同步 Magpie Token 用量">↻ 同步</button>
         </div>
@@ -38,7 +39,7 @@
       <div class="res-groups">
         <div class="res-group" title="仅打怪 / 挂机 / 爬塔获得">
           <span class="group-tag">⚔️打怪</span>
-          <div class="res-pill" title="铜钱（仅打怪/挂机/爬塔获得，用于武将升级、突破与装备强化）"><span>🪙 铜钱</span><b id="res-coin">0</b></div>
+          <div class="res-pill" title="铜钱（仅打怪/挂机/爬塔获得，用于武将升级、突破与装备强化）"><span><span class="coin-icon" aria-hidden="true"></span> 铜钱</span><b id="res-coin">0</b></div>
         </div>
         <button type="button" id="open-usage" class="res-group" title="查看 Token 消耗与火种入账" aria-label="打开燃能账本">
           <span class="group-tag tag-fire">🔥Token</span>
@@ -57,17 +58,40 @@
             <button id="mode-tower-btn" class="mode-btn">无限燃塔</button>
           </div>
           <div class="arena-head-right">
-            <button id="arena-map-pill" class="badge badge-map" title="点击前往地图图鉴切换已解锁战场地图">🗺️ 虎牢关城前</button>
+            <button id="arena-map-pill" class="badge badge-map" title="点击前往地图图鉴切换已解锁战场地图">🗺️ 华夏古关</button>
             <div id="arena-title" class="arena-title">第 1 关</div>
           </div>
         </div>
 
         <div id="chapter-track" class="chapter-track"></div>
+        <div id="story-panel" class="story-panel hidden">
+          <div class="story-emblem" id="story-emblem">史</div>
+          <div class="story-copy">
+            <div class="story-meta">
+              <span id="story-era">先秦 · 文明初火</span>
+              <span id="story-progress">第 1/10 节</span>
+            </div>
+            <div class="story-line">
+              <strong id="story-beat">涿鹿烽火</strong>
+              <span id="story-narrative">炎黄部落会盟涿鹿，先民点燃第一簇文明篝火。</span>
+            </div>
+          </div>
+          <div id="story-chest-hint" class="story-chest-hint">第 10 关宝箱</div>
+        </div>
 
         <div id="canvas-wrap" class="canvas-wrap">
           <canvas id="battle-canvas" width="640" height="320"></canvas>
           <div id="battle-banner" class="battle-banner hidden"></div>
           <div id="stuck-overlay-pill" class="stuck-pill hidden">🌾 卡关自动刷小怪赚铜钱中</div>
+          <div id="chest-overlay" class="chest-overlay hidden">
+            <div class="chest-card">
+              <div class="chest-rays"></div>
+              <div class="chest-icon" id="chest-icon">🎁</div>
+              <div class="chest-title" id="chest-title">宝箱自动开启</div>
+              <div class="chest-rewards" id="chest-rewards"></div>
+              <button type="button" id="chest-close-btn" class="btn btn-sm btn-gold">收下奖励</button>
+            </div>
+          </div>
         </div>
 
         <div class="arena-controls">
@@ -102,7 +126,7 @@
         </div>
       </section>
 
-      <!-- Right Pane: 5 Clean Tabs + Scrollable Content -->
+      <!-- Right Pane: 6 Clean Tabs + Scrollable Content -->
       <div class="drawer-pane">
         <nav class="nav-tabs">
           <button class="nav-tab active" data-tab="team">⚔️ 编队养成 <span id="dot-team" class="red-dot hidden"></span></button>
@@ -110,31 +134,36 @@
           <button class="nav-tab" data-tab="tower">🗼 通天燃塔</button>
           <button class="nav-tab" data-tab="codex">📖 图鉴</button>
           <button class="nav-tab" data-tab="events" title="查看 Token 消耗、火种入账和每周活动">🔥 燃能账本 <span id="dot-events" class="red-dot hidden"></span></button>
+          <button class="nav-tab" data-tab="gm" title="仅本机可用的开发者 GM 调试后台">🛠 GM后台</button>
         </nav>
 
         <main class="tab-content">
           <!-- 1. Formation & Uncapped General Progression (Dual-Pane: Formation+Roster | Inspector) -->
           <section id="tab-team" class="panel active dual-pane">
             <div class="pane-col">
-              <div class="card">
+              <div class="card formation-panel">
                 <div class="card-title">
                   <span>五虎上阵编队</span>
                   <span id="aura-badge" class="badge badge-gold">无阵营光环</span>
                 </div>
                 <div class="formation-board">
-                  <div class="form-col">
-                    <div class="col-label">前排（优先承伤）</div>
-                    <div id="slot-1" class="form-slot" data-slot="1"></div>
-                    <div id="slot-2" class="form-slot" data-slot="2"></div>
+                  <div class="formation-group">
+                    <div class="form-row-label"><span>前排（优先承伤）</span></div>
+                    <div class="formation-row formation-row-front">
+                      <div id="slot-1" class="form-slot" data-slot="1"></div>
+                      <div id="slot-2" class="form-slot" data-slot="2"></div>
+                    </div>
                   </div>
-                  <div class="form-col">
-                    <div class="col-label">后排（核心输出 / 辅助）</div>
-                    <div id="slot-3" class="form-slot" data-slot="3"></div>
-                    <div id="slot-4" class="form-slot" data-slot="4"></div>
-                    <div id="slot-5" class="form-slot" data-slot="5"></div>
+                  <div class="formation-group">
+                    <div class="form-row-label"><span>后排（核心输出 / 辅助）</span></div>
+                    <div class="formation-row formation-row-back">
+                      <div id="slot-3" class="form-slot" data-slot="3"></div>
+                      <div id="slot-4" class="form-slot" data-slot="4"></div>
+                      <div id="slot-5" class="form-slot" data-slot="5"></div>
+                    </div>
                   </div>
                 </div>
-                <div class="hint">点击任意阵位，再点击下方已拥有武将即可上阵或换位；右侧直接查看与升级所选武将。</div>
+                <div class="hint formation-hint">单击阵位查看右侧武将信息；双击已上阵武将可互换站位；未上阵武将可在右侧面板点击【上阵】编入队伍。</div>
               </div>
 
               <div class="card">
@@ -217,7 +246,7 @@
               <div class="card">
                 <div class="card-title">燃塔进度与爬塔秘籍</div>
                 <div id="tower-ladder" class="tower-ladder"></div>
-                <p class="hint">通天燃塔专注产出大量<b>🪙铜钱</b>与整层武将碎片；卡层时可将 1级郭嘉/蔡文姬/魏延 放 1 号位再用「连试10次」偷渡过层！</p>
+                <p class="hint">通天燃塔专注产出大量<b><span class="coin-icon" aria-hidden="true"></span>铜钱</b>与整层武将碎片；卡层时可将 1级郭嘉/蔡文姬/魏延 放 1 号位再用「连试10次」偷渡过层！</p>
               </div>
             </div>
           </section>
@@ -344,6 +373,125 @@
               </div>
             </div>
           </section>
+
+          <section id="tab-gm" class="panel gm-panel">
+            <div class="gm-hero">
+              <div>
+                <div class="card-title">🛠 GM 调试后台 <span class="badge badge-gold">仅本机 127.0.0.1</span></div>
+                <p class="hint">直接读写本地游戏存档，用于快速验证关卡、武将、阵容、活动和 Token 入账。重置游戏存档不会删除 Token 账本。</p>
+              </div>
+              <button id="gm-refresh-btn" class="btn btn-sm" type="button">↻ 刷新调试数据</button>
+            </div>
+
+            <div class="gm-grid">
+              <section class="card gm-card">
+                <div class="card-title">⚡ 快捷调试</div>
+                <div class="gm-btn-grid">
+                  <button class="btn btn-sm btn-gold" type="button" data-gm-grant-coin="10000">铜钱 +1万</button>
+                  <button class="btn btn-sm btn-gold" type="button" data-gm-grant-coin="100000">铜钱 +10万</button>
+                  <button class="btn btn-sm btn-gold" type="button" data-gm-grant-coin="1000000">铜钱 +100万</button>
+                  <button class="btn btn-sm btn-fire" type="button" data-gm-grant-spark="1000">火种 +1000</button>
+                  <button class="btn btn-sm btn-fire" type="button" data-gm-grant-spark="10000">火种 +1万</button>
+                  <button class="btn btn-sm btn-accent" type="button" id="gm-unlock-all-btn">解锁全部武将</button>
+                  <button class="btn btn-sm btn-accent" type="button" id="gm-max-all-btn">全员满配</button>
+                </div>
+
+                <div class="gm-section-title">🧪 模拟 Token 入账</div>
+                <div class="gm-inline">
+                  <label>Token 数<input id="gm-sim-tokens" type="number" min="1" step="1" value="100000"></label>
+                  <label>Agent<input id="gm-sim-agent" type="text" maxlength="48" value="gm-console"></label>
+                  <label>Model<input id="gm-sim-model" type="text" maxlength="80" value="gm-simulator"></label>
+                  <button id="gm-sim-btn" class="btn btn-sm btn-primary" type="button">模拟入账</button>
+                </div>
+                <p class="hint">使用独立 gm:* 回执写入真实燃能账本，并触发火种与火把换算。</p>
+              </section>
+
+              <section class="card gm-card">
+                <div class="card-title">🎯 玩家状态 <span id="gm-player-summary" class="gm-sub"></span></div>
+                <div class="gm-form-grid">
+                  <label>铜钱<input id="gm-p-coin" type="number" min="0" step="1"></label>
+                  <label>火种<input id="gm-p-spark" type="number" min="0" step="1"></label>
+                  <label>主线关卡<input id="gm-p-stage" type="number" min="1" step="1"></label>
+                  <label>燃塔层数<input id="gm-p-tower" type="number" min="1" step="1"></label>
+                  <label>SSR 保底计数<input id="gm-p-pity-ssr" type="number" min="0" step="1"></label>
+                  <label>UR 保底计数<input id="gm-p-pity-ur" type="number" min="0" step="1"></label>
+                  <label>刷怪击杀数<input id="gm-p-farm" type="number" min="0" step="1"></label>
+                  <label>连燃计数<input id="gm-p-combo" type="number" min="0" step="1"></label>
+                  <label>当前战场<select id="gm-p-map"></select></label>
+                  <label>火把等级<select id="gm-p-torch-tier">
+                    <option value="0">0 · 未点燃</option>
+                    <option value="1">1 · 火星火把</option>
+                    <option value="2">2 · 赤焰火把</option>
+                    <option value="3">3 · 焚天火把</option>
+                  </select></label>
+                  <label>火把剩余分钟<input id="gm-p-torch-min" type="number" min="0" max="10080" step="1"></label>
+                  <label class="gm-check"><input id="gm-p-stuck" type="checkbox">卡关标记</label>
+                </div>
+                <div class="gm-row">
+                  <button id="gm-save-player-btn" class="btn btn-sm btn-primary" type="button">保存玩家状态</button>
+                  <span class="hint">火把等级或剩余分钟为 0 时会熄灭。</span>
+                </div>
+              </section>
+
+              <section class="card gm-card gm-card-wide">
+                <div class="card-title">🛠 武将调试</div>
+                <div class="gm-inline">
+                  <label class="gm-grow">选择武将<select id="gm-general-select"></select></label>
+                  <button id="gm-general-max-btn" class="btn btn-sm btn-gold" type="button">当前武将满配</button>
+                  <button id="gm-general-remove-btn" class="btn btn-sm" type="button">移除当前武将</button>
+                </div>
+                <div id="gm-general-meta" class="hint"></div>
+                <div class="gm-form-grid">
+                  <label>等级<input id="gm-g-level" type="number" min="1" step="1"></label>
+                  <label>突破档位<input id="gm-g-tier" type="number" min="0" step="1"></label>
+                  <label>星级<input id="gm-g-star" type="number" min="1" max="25" step="1"></label>
+                  <label>碎片<input id="gm-g-shards" type="number" min="0" step="1"></label>
+                  <label>神兵等级<input id="gm-g-weapon" type="number" min="1" step="1"></label>
+                  <label>战盔等级<input id="gm-g-helmet" type="number" min="1" step="1"></label>
+                  <label>宝甲等级<input id="gm-g-armor" type="number" min="1" step="1"></label>
+                  <label>兵符等级<input id="gm-g-core" type="number" min="1" step="1"></label>
+                </div>
+                <div class="gm-row">
+                  <button id="gm-save-general-btn" class="btn btn-sm btn-primary" type="button">保存 / 解锁当前武将</button>
+                  <span id="gm-general-cap" class="hint"></span>
+                </div>
+              </section>
+
+              <section class="card gm-card gm-card-wide">
+                <div class="card-title">🧭 阵容与本周活动</div>
+                <div class="gm-form-grid">
+                  <label>槽位 1<select id="gm-form-slot-1"></select></label>
+                  <label>槽位 2<select id="gm-form-slot-2"></select></label>
+                  <label>槽位 3<select id="gm-form-slot-3"></select></label>
+                  <label>槽位 4<select id="gm-form-slot-4"></select></label>
+                  <label>槽位 5<select id="gm-form-slot-5"></select></label>
+                </div>
+                <div class="gm-row">
+                  <button id="gm-save-formation-btn" class="btn btn-sm btn-primary" type="button">保存阵容</button>
+                  <span class="hint">至少上阵 1 名已拥有武将，且不能重复。</span>
+                </div>
+
+                <div class="gm-section-title">📅 本周活动进度 <span id="gm-weekly-name" class="gm-sub"></span></div>
+                <div class="gm-form-grid">
+                  <label>胜场<input id="gm-w-combat" type="number" min="0" step="1"></label>
+                  <label>招募抽数<input id="gm-w-recruit" type="number" min="0" step="1"></label>
+                  <label>燃烧 Token<input id="gm-w-burn" type="number" min="0" step="1"></label>
+                </div>
+                <div class="gm-row">
+                  <button id="gm-save-weekly-btn" class="btn btn-sm btn-primary" type="button">保存活动进度</button>
+                  <button id="gm-fill-weekly-btn" class="btn btn-sm btn-gold" type="button">填满当前活动进度</button>
+                </div>
+              </section>
+            </div>
+
+            <div class="gm-danger-zone">
+              <div>
+                <b>危险操作</b>
+                <span class="hint">重置玩家状态、武将与本周活动；Token 用量账本与 GM 模拟回执会保留。</span>
+              </div>
+              <button id="gm-reset-save-btn" class="btn btn-sm btn-fire" type="button">重置游戏存档（点两次确认）</button>
+            </div>
+          </section>
         </main>
       </div>
     </div>
@@ -362,6 +510,7 @@
   </div>
 
   <script src="battle-effects.js?v=__ASSET_VER__"></script>
+  <script src="roster-sort.js?v=__ASSET_VER__"></script>
   <script src="usage.js?v=__ASSET_VER__"></script>
   <script src="app.js?v=__ASSET_VER__"></script>
 </body>

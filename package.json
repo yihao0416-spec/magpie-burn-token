@@ -1,7 +1,7 @@
 {
   "name": "magpie-burn-token",
   "version": "2.0.0",
-  "description": "燃烧吧Token：百将像素三国挂机爬塔插件。双货币极简经济（打怪产铜钱、烧Token产火种），无宝箱、无额外Token消耗、无上下文侵入。",
+  "description": "燃烧吧Token：百将像素历史主线挂机爬塔插件。双货币极简经济（打怪产铜钱、烧Token产火种），阶段宝箱与火把行囊，无额外Token消耗、无上下文侵入。",
   "type": "module",
   "main": "./index.mjs",
   "repository": {
