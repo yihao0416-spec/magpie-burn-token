@@ -1685,9 +1685,10 @@
       const total = tens * 10 + singles;
       const cost = tens * 950 + singles * 100;
       pullAllBtn.disabled = total <= 0;
-      pullAllBtn.textContent = total > 0
-        ? `⚡ 一次抽完 (${total}抽 · ${fmtNum(cost)}✨)`
-        : "⚡ 一次抽完 (火种不足)";
+      pullAllBtn.textContent = total > 0 ? `⚡ 抽完 (${total}抽)` : "⚡ 一次抽完";
+      pullAllBtn.title = total > 0
+        ? `共 ${total} 抽，消耗 ${fmtNum(cost)} 火种（优先按 95 折十连打包）`
+        : "火种不足（至少需要 100 火种）";
     }
   }
 
@@ -1782,10 +1783,7 @@
       const m = maps.find((x) => x.id === selectedCodexMapId) || maps.find((x) => x.active) || maps[0];
       if (!m) return;
       selectedCodexMapId = m.id;
-      const starCost = g.nextStarCost == null ? NaN : Number(g.nextStarCost);
-    const canStar = Number.isFinite(starCost) && starCost > 0 && Number(g.shards) >= starCost;
-
-    box.innerHTML = `
+      box.innerHTML = `
         <div class="card-title">
           <span>🗺️ ${m.name} · <span class="muted">${m.region}</span></span>
           <span class="badge ${m.active ? "badge-gold" : ""}">${m.active ? "当前使用中" : m.unlocked ? `第 ${m.unlockStage} 关已解锁` : `🔒 第 ${m.unlockStage} 关解锁`}</span>
@@ -1815,9 +1813,6 @@
     if (!tpl) return;
     selectedCodexGeneralId = tpl.id;
     const own = ownedMap[tpl.id];
-    const starCost = g.nextStarCost == null ? NaN : Number(g.nextStarCost);
-    const canStar = Number.isFinite(starCost) && starCost > 0 && Number(g.shards) >= starCost;
-
     box.innerHTML = `
       <div class="inspector-head">
         <img src="/${tpl.sprite}" alt="${tpl.name}">

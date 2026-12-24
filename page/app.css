@@ -666,6 +666,8 @@ img { image-rendering: pixelated; }
 .refine-red { color: #f87171; border-color: #ef4444; }
 .refine-orange { color: #fbbf24; border-color: #f59e0b; }
 
+.recruit-btn-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.recruit-btn-row .btn { white-space: nowrap; padding: 6px 6px; font-size: 11px; text-align: center; overflow: hidden; text-overflow: ellipsis; }
 .gacha-results { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 6px; margin-top: 8px; }
 .wish-row { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; font-size: 11px; margin: 6px 0; }
 select { background: var(--card-2); color: var(--text); border: 1px solid var(--border); border-radius: 5px; padding: 3px 6px; font-size: 11px; }
