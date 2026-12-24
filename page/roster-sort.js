@@ -9,6 +9,8 @@
     const rarityDiff = rarityRank(b?.rarity) - rarityRank(a?.rarity);
     if (rarityDiff !== 0) return rarityDiff;
     if (!byProgress) return 0;
+    const starDiff = (Number(b?.star) || 0) - (Number(a?.star) || 0);
+    if (starDiff !== 0) return starDiff;
     const levelDiff = (Number(b?.level) || 0) - (Number(a?.level) || 0);
     if (levelDiff !== 0) return levelDiff;
     const powerDiff = (Number(b?.power) || 0) - (Number(a?.power) || 0);

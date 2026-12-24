@@ -12,8 +12,10 @@ import {
   calculateTokenConversion,
   coinCostForLevel,
   computeGeneralStats,
+  formatStarLabel,
   nextBreakthroughLevel,
   rollGachaPulls,
+  shardCostForStar,
   torchAtkBonusPct,
 } from "../lib/economy.mjs";
 import { createGameStore } from "../lib/game-db.mjs";
@@ -117,6 +119,110 @@ test("SQLite store enforces 2-currency split, 100% lossless rebirth, 50-spark re
     assert.equal(afterReset.player.emberCoin, 300);
     assert.equal(afterReset.player.spark, 100);
     assert.equal(afterReset.generals.length, 2);
+  } finally {
+    store.close();
+    rmSync(dbPath, { force: true });
+    rmSync(dbPath + "-wal", { force: true });
+    rmSync(dbPath + "-shm", { force: true });
+  }
+});
+
+test("star progression is uncapped past crown 5 and never produces null/Infinity shard costs", async () => {
+  assert.equal(formatStarLabel(1), "黄1★");
+  assert.equal(formatStarLabel(20), "红5★");
+  assert.equal(formatStarLabel(21), "皇冠1★");
+  assert.equal(formatStarLabel(25), "皇冠5★");
+  assert.equal(formatStarLabel(26), "皇冠6★");
+  assert.equal(formatStarLabel(1_000_019), "皇冠999999★");
+
+  assert.equal(shardCostForStar(20), 450);
+  assert.equal(shardCostForStar(24), 750);
+  assert.equal(shardCostForStar(25), 870);
+  const giantCost = shardCostForStar(1_000_019);
+  assert.ok(Number.isSafeInteger(giantCost) && giantCost > 870);
+
+  const giantStats = computeGeneralStats({ id: "lubu", level: 233, breakthroughTier: 1, star: 1_000_019 });
+  assert.ok(Number.isFinite(giantStats.hp) && giantStats.hp > 0);
+  assert.ok(Number.isFinite(giantStats.atk) && giantStats.atk > 0);
+  assert.ok(Number.isFinite(giantStats.cdmg) && giantStats.cdmg > 0);
+
+  const { openDatabase } = await import("../lib/sqlite.mjs");
+  const dbPath = join(tmpdir(), `mbt-star-test-${Date.now()}-${Math.random()}.db`);
+  const store = await createGameStore({ dbPath });
+  const rawDb = await openDatabase(dbPath);
+  try {
+    rawDb.run("UPDATE player_state SET spark = 5000 WHERE id = 1");
+    rawDb.run("UPDATE generals SET star = 25, shards = 900 WHERE id = 'xuchu'");
+    rawDb.close();
+
+    const snapBefore = store.getFullSnapshot().generals.find((g) => g.id === "xuchu");
+    assert.equal(snapBefore.starLabel, "皇冠5★");
+    assert.equal(snapBefore.nextStarCost, 870);
+
+    const up = store.starUpGeneral("xuchu");
+    assert.equal(up.newStar, 26);
+    assert.equal(up.starLabel, "皇冠6★");
+
+    const snapAfter = store.getFullSnapshot().generals.find((g) => g.id === "xuchu");
+    assert.equal(snapAfter.shards, 30);
+    assert.ok(Number.isFinite(snapAfter.nextStarCost) && snapAfter.nextStarCost > 870);
+  } finally {
+    store.close();
+    rmSync(dbPath, { force: true });
+    rmSync(dbPath + "-wal", { force: true });
+    rmSync(dbPath + "-shm", { force: true });
+  }
+});
+
+test("recruit('all') maximizes 10-pull bundles, tracks pity/weekly counts, and summarizes drops", async () => {
+  const { openDatabase } = await import("../lib/sqlite.mjs");
+  const dbPath = join(tmpdir(), `mbt-pullall-${Date.now()}-${Math.random()}.db`);
+  const store = await createGameStore({ dbPath });
+  const rawDb = await openDatabase(dbPath);
+  try {
+    rawDb.run("UPDATE player_state SET spark = 2150 WHERE id = 1");
+    rawDb.close();
+
+    const res = store.recruit("all");
+    assert.equal(res.totalPulls, 22); // 2 * 10 (1900) + 2 * 1 (200)
+    assert.equal(res.cost, 2100);
+    assert.equal(res.cards.length, 22);
+    assert.equal(res.rarityCounts.UR + res.rarityCounts.SSR + res.rarityCounts.SR + res.rarityCounts.R, 22);
+    assert.equal(res.summary.reduce((s, x) => s + x.count, 0), 22);
+
+    const snap = store.getFullSnapshot();
+    assert.equal(snap.player.spark, 50);
+    assert.throws(() => store.recruit("all"), /火种不足/);
+  } finally {
+    store.close();
+    rmSync(dbPath, { force: true });
+    rmSync(dbPath + "-wal", { force: true });
+    rmSync(dbPath + "-shm", { force: true });
+  }
+});
+
+test("starUpAllGenerals upgrades all eligible generals across multiple stars including past crown 5", async () => {
+  const { openDatabase } = await import("../lib/sqlite.mjs");
+  const dbPath = join(tmpdir(), `mbt-starall-${Date.now()}-${Math.random()}.db`);
+  const store = await createGameStore({ dbPath });
+  const rawDb = await openDatabase(dbPath);
+  try {
+    rawDb.run("UPDATE generals SET star = 1, shards = 40 WHERE id = 'xuchu'"); // 1->2 (15), 2->3 (25) => +2 stars, left 0
+    rawDb.run("UPDATE generals SET star = 25, shards = 1900 WHERE id = 'zhangfei'"); // 25->26 (870), 26->27 (1015) => +2 stars, left 15
+    rawDb.close();
+
+    const res = store.starUpAllGenerals();
+    assert.equal(res.upgradedCount, 2);
+    assert.equal(res.totalStarsGained, 4);
+
+    const gens = Object.fromEntries(store.getFullSnapshot().generals.map((g) => [g.id, g]));
+    assert.equal(gens.xuchu.star, 3);
+    assert.equal(gens.xuchu.shards, 0);
+    assert.equal(gens.zhangfei.star, 27);
+    assert.equal(gens.zhangfei.starLabel, "皇冠7★");
+    assert.equal(gens.zhangfei.shards, 15);
+
+    assert.throws(() => store.starUpAllGenerals(), /暂无碎片足够/);
   } finally {
     store.close();
     rmSync(dbPath, { force: true });

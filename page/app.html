@@ -169,12 +169,15 @@
               <div class="card">
                 <div class="card-title">
                   <span>已拥有武将 (<span id="owned-count">0</span>/100)</span>
-                  <div class="filter-row compact" id="roster-filters">
-                    <button class="filter-btn active" data-rf="all">全</button>
-                    <button class="filter-btn" data-rf="qun">群</button>
-                    <button class="filter-btn" data-rf="wei">魏</button>
-                    <button class="filter-btn" data-rf="shu">蜀</button>
-                    <button class="filter-btn" data-rf="wu">吴</button>
+                  <div class="btn-row">
+                    <button id="btn-starup-all" class="btn btn-sm btn-accent" type="button">⭐ 一键升星</button>
+                    <div class="filter-row compact" id="roster-filters">
+                      <button class="filter-btn active" data-rf="all">全</button>
+                      <button class="filter-btn" data-rf="qun">群</button>
+                      <button class="filter-btn" data-rf="wei">魏</button>
+                      <button class="filter-btn" data-rf="shu">蜀</button>
+                      <button class="filter-btn" data-rf="wu">吴</button>
+                    </div>
                   </div>
                 </div>
                 <div id="owned-roster" class="roster-grid"></div>
@@ -195,7 +198,7 @@
                   <span>SSR+ 小保底: <b id="pity-ssr">0 / 50</b></span>
                   <span>UR 大保底: <b id="pity-ur">0 / 100</b></span>
                 </div>
-                <div class="hint">概率：UR 1.5% · SSR 8.5% · SR 30% · R 60%。满星溢出自动返还火种！</div>
+                <div class="hint">概率：UR 1.5% · SSR 8.5% · SR 30% · R 60%。重复武将自动转化为碎片，星级无上限（皇冠可无限累加）！</div>
                 <div class="wishlist-box">
                   <div class="wish-row">
                     <label>UR 心愿:</label>
@@ -209,6 +212,7 @@
                 <div class="btn-row">
                   <button id="btn-pull-1" class="btn btn-primary">单抽 (100 ✨)</button>
                   <button id="btn-pull-10" class="btn btn-gold">十连抽 (950 ✨ · 必出SR+)</button>
+                  <button id="btn-pull-all" class="btn btn-fire">⚡ 一次抽完</button>
                 </div>
               </div>
             </div>
@@ -217,7 +221,7 @@
               <div class="card fill-card">
                 <div class="card-title">点将结果展示</div>
                 <div id="gacha-results" class="gacha-results">
-                  <div class="hint">点击左侧单抽或十连抽，将在此直接展示招募结果与碎片转化。</div>
+                  <div class="hint">点击左侧单抽、十连抽或一次抽完，将在此直接展示招募结果与碎片转化。</div>
                 </div>
               </div>
             </div>

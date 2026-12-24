@@ -120,21 +120,22 @@ test("winning milestone stages grants chest rewards and torches can be consumed"
   }
 });
 
-test("roster and codex sorting orders generals by rarity high to low, then progress", async () => {
+test("roster and codex sorting orders generals by rarity high to low, then star, then progress", async () => {
   await import("../page/roster-sort.js");
   const sort = globalThis.MbtRosterSort;
   assert.ok(sort && typeof sort.sortByRarity === "function");
 
   const input = [
-    { id: "r1", rarity: "R", level: 900, power: 9999 },
-    { id: "sr1", rarity: "SR", level: 100, power: 500 },
-    { id: "ssr-low", rarity: "SSR", level: 10, power: 500 },
-    { id: "ur1", rarity: "UR", level: 1, power: 1 },
-    { id: "ssr-high", rarity: "SSR", level: 50, power: 400 },
-    { id: "sr2", rarity: "SR", level: 100, power: 700 },
+    { id: "r1", rarity: "R", star: 25, level: 900, power: 9999 },
+    { id: "sr1", rarity: "SR", star: 1, level: 100, power: 500 },
+    { id: "ssr-low", rarity: "SSR", star: 5, level: 10, power: 500 },
+    { id: "ur-lv1-highstar", rarity: "UR", star: 10, level: 1, power: 1 },
+    { id: "ur-lv99-lowstar", rarity: "UR", star: 3, level: 99, power: 9999 },
+    { id: "ssr-high", rarity: "SSR", star: 5, level: 50, power: 400 },
+    { id: "sr2", rarity: "SR", star: 1, level: 100, power: 700 },
   ];
   const sorted = sort.sortByRarity(input, { byProgress: true });
-  assert.deepEqual(sorted.map((g) => g.id), ["ur1", "ssr-high", "ssr-low", "sr2", "sr1", "r1"]);
+  assert.deepEqual(sorted.map((g) => g.id), ["ur-lv1-highstar", "ur-lv99-lowstar", "ssr-high", "ssr-low", "sr2", "sr1", "r1"]);
   assert.equal(input[0].id, "r1");
 
   const catalogSorted = sort.sortByRarity([

@@ -84,6 +84,25 @@ test("HTTP server serves split-layout UI with cache-busting, 100-general API, ga
     assert.equal(refineRes.ok, true);
     assert.equal(refineRes.result.spentSpark, 50);
 
+    const pullAllRes = await fetch(`${base}/api/recruit`, {
+      method: "POST",
+      headers: { Origin: "null", "Content-Type": "text/plain;charset=UTF-8" },
+      body: JSON.stringify({ count: "all" }),
+    }).then((r) => r.json());
+    assert.equal(pullAllRes.ok, true);
+    assert.ok(pullAllRes.result.totalPulls >= 1);
+    assert.ok(Array.isArray(pullAllRes.result.summary) && pullAllRes.result.summary.length > 0);
+    assert.ok(pullAllRes.state.player.spark < 100);
+
+    const starAllResp = await fetch(`${base}/api/general/starup-all`, {
+      method: "POST",
+      headers: { "Content-Type": "text/plain;charset=UTF-8" },
+      body: JSON.stringify({}),
+    });
+    const starAllJson = await starAllResp.json();
+    assert.ok(starAllResp.status === 200 || starAllResp.status === 400);
+    assert.equal(typeof starAllJson.ok, "boolean");
+
     const stageRes = await fetch(`${base}/api/battle/stage`, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=UTF-8" },

@@ -1298,7 +1298,7 @@
     const canAnyTeamUpgrade = state.generals.some(
       (g) => state.formation.includes(g.id) && (
         (g.canBreakthrough && p.emberCoin >= g.breakthroughCoinCost) ||
-        (g.shards >= g.nextStarCost)
+        (g.nextStarCost != null && Number.isFinite(Number(g.nextStarCost)) && Number(g.nextStarCost) > 0 && Number(g.shards) >= Number(g.nextStarCost))
       )
     );
     $("dot-team").classList.toggle("hidden", !canAnyTeamUpgrade);
@@ -1407,6 +1407,17 @@
       el.title = g ? "单击查看武将信息，双击与已上阵武将交换站位" : "空阵位：点击下方武将后，在右侧面板上阵";
     }
 
+    const starReadyCount = state.generals.filter((g) => (
+      rosterSort.canStarUp
+        ? rosterSort.canStarUp(g)
+        : g.nextStarCost != null && Number.isFinite(Number(g.nextStarCost)) && Number(g.nextStarCost) > 0 && Number(g.shards) >= Number(g.nextStarCost)
+    )).length;
+    const starAllBtn = $("btn-starup-all");
+    if (starAllBtn) {
+      starAllBtn.disabled = starReadyCount === 0;
+      starAllBtn.textContent = starReadyCount > 0 ? `⭐ 一键升星 (${starReadyCount})` : "⭐ 一键升星";
+    }
+
     const sorted = rosterSort.sortByRarity(
       state.generals.filter((g) => rosterFilter === "all" || g.faction === rosterFilter),
       { byProgress: true }
@@ -1416,7 +1427,7 @@
       const inTeam = state.formation.includes(g.id);
       const starReady = rosterSort.canStarUp
         ? rosterSort.canStarUp(g)
-        : Number.isFinite(Number(g.nextStarCost)) && Number(g.shards) >= Number(g.nextStarCost);
+        : g.nextStarCost != null && Number.isFinite(Number(g.nextStarCost)) && Number(g.nextStarCost) > 0 && Number(g.shards) >= Number(g.nextStarCost);
       return `
         <div class="gen-card rarity-${g.rarity} ${selectedGeneralId === g.id ? "selected" : ""}" data-select-gen="${g.id}">
           ${starReady ? '<span class="star-ready-dot" title="碎片已足够升星"></span>' : ""}
@@ -1445,6 +1456,9 @@
       .map((x) => `<option value="${x.id}">${x.name} (${x.rarity} · Lv.${x.level})</option>`)
       .join("");
 
+    const starCost = g.nextStarCost == null ? NaN : Number(g.nextStarCost);
+    const canStar = Number.isFinite(starCost) && starCost > 0 && Number(g.shards) >= starCost;
+
     box.innerHTML = `
       <div class="inspector-head">
         <img src="/${g.sprite}" alt="${g.name}">
@@ -1465,7 +1479,7 @@
           : `<button class="btn btn-primary" id="btn-lv1">升级 +1 (${COIN_ICON}${fmtNum(g.nextLevelCost)})</button>
              <button class="btn btn-gold" id="btn-lv10">+10</button>
              <button class="btn btn-gold" id="btn-lvcap">冲到突破</button>`}
-        <button class="btn btn-accent" id="btn-starup" ${g.shards < g.nextStarCost ? "disabled" : ""}>⭐ 升星 (${g.shards}/${g.nextStarCost === Infinity ? "满" : g.nextStarCost})</button>
+        <button class="btn btn-accent" id="btn-starup" ${canStar ? "" : "disabled"}>⭐ 升星 (${fmtNum(g.shards)}/${Number.isFinite(starCost) && starCost > 0 ? fmtNum(starCost) : "—"})</button>
         <button class="btn btn-sm" id="btn-rebirth" title="100%全额退还已投入的铜钱">♻️ 无损重生</button>
       </div>
 
@@ -1661,6 +1675,20 @@
     const ssrOpts = (sel) => ssrs.map((g) => `<option value="${g.id}" ${sel === g.id ? "selected" : ""}>${g.name} (${FACTION_NAMES[g.faction]})</option>`).join("");
     $("wish-ssr-1").innerHTML = ssrOpts(p.wishlist.ssr?.[0]);
     $("wish-ssr-2").innerHTML = ssrOpts(p.wishlist.ssr?.[1]);
+
+    const pullAllBtn = $("btn-pull-all");
+    if (pullAllBtn) {
+      const maxAll = 1000;
+      const tens = Math.min(Math.floor(maxAll / 10), Math.floor(p.spark / 950));
+      const rem = p.spark - tens * 950;
+      const singles = Math.min(maxAll - tens * 10, Math.floor(rem / 100));
+      const total = tens * 10 + singles;
+      const cost = tens * 950 + singles * 100;
+      pullAllBtn.disabled = total <= 0;
+      pullAllBtn.textContent = total > 0
+        ? `⚡ 一次抽完 (${total}抽 · ${fmtNum(cost)}✨)`
+        : "⚡ 一次抽完 (火种不足)";
+    }
   }
 
   function renderTowerTab() {
@@ -1701,10 +1729,20 @@
     $("codex-maps-view").classList.toggle("hidden", codexSubTab !== "maps");
 
     const ownedMap = Object.fromEntries(state.generals.map((g) => [g.id, g]));
-    const list = rosterSort.sortByRarity(state.catalog.filter((g) =>
-      (codexFactionFilter === "all" || g.faction === codexFactionFilter) &&
-      (codexRarityFilter === "all" || g.rarity === codexRarityFilter)
-    ));
+    const list = rosterSort.sortByRarity(
+      state.catalog
+        .filter((g) =>
+          (codexFactionFilter === "all" || g.faction === codexFactionFilter) &&
+          (codexRarityFilter === "all" || g.rarity === codexRarityFilter)
+        )
+        .map((g) => ({
+          ...g,
+          star: ownedMap[g.id]?.star || 0,
+          level: ownedMap[g.id]?.level || 0,
+          power: ownedMap[g.id]?.power || 0,
+        })),
+      { byProgress: true }
+    );
 
     $("codex-grid").innerHTML = list.map((tpl) => {
       const own = ownedMap[tpl.id];
@@ -1744,7 +1782,10 @@
       const m = maps.find((x) => x.id === selectedCodexMapId) || maps.find((x) => x.active) || maps[0];
       if (!m) return;
       selectedCodexMapId = m.id;
-      box.innerHTML = `
+      const starCost = g.nextStarCost == null ? NaN : Number(g.nextStarCost);
+    const canStar = Number.isFinite(starCost) && starCost > 0 && Number(g.shards) >= starCost;
+
+    box.innerHTML = `
         <div class="card-title">
           <span>🗺️ ${m.name} · <span class="muted">${m.region}</span></span>
           <span class="badge ${m.active ? "badge-gold" : ""}">${m.active ? "当前使用中" : m.unlocked ? `第 ${m.unlockStage} 关已解锁` : `🔒 第 ${m.unlockStage} 关解锁`}</span>
@@ -1774,6 +1815,9 @@
     if (!tpl) return;
     selectedCodexGeneralId = tpl.id;
     const own = ownedMap[tpl.id];
+    const starCost = g.nextStarCost == null ? NaN : Number(g.nextStarCost);
+    const canStar = Number.isFinite(starCost) && starCost > 0 && Number(g.shards) >= starCost;
+
     box.innerHTML = `
       <div class="inspector-head">
         <img src="/${tpl.sprite}" alt="${tpl.name}">
@@ -2269,6 +2313,15 @@
     renderTeamTab();
   };
 
+  if ($("btn-starup-all")) {
+    $("btn-starup-all").onclick = async () => {
+      const res = await runAction("/api/general/starup-all", {});
+      if (res?.result) {
+        showToast(`⭐ 一键升星完成！${res.result.upgradedCount} 名武将共提升 +${res.result.totalStarsGained} 星！`);
+      }
+    };
+  }
+
   $("btn-save-wish").onclick = () => runAction("/api/settings", {
     wishlist: { ur: $("wish-ur").value, ssr: [$("wish-ssr-1").value, $("wish-ssr-2").value] },
   }, "💖 心愿单已更新");
@@ -2276,7 +2329,27 @@
   async function doPull(cnt) {
     const res = await runAction("/api/recruit", { count: cnt });
     if (!res) return;
-    $("gacha-results").innerHTML = res.result.cards.map((c) => `
+    const r = res.result;
+    if (cnt === "all" || (r.totalPulls && r.totalPulls > 10 && Array.isArray(r.summary))) {
+      const rc = r.rarityCounts || { UR: 0, SSR: 0, SR: 0, R: 0 };
+      const banner = `<div class="hint" style="grid-column:1/-1;padding:6px 8px;border:1px solid var(--border);border-radius:7px;background:var(--card-2)">
+        本次共抽 <b>${r.totalPulls}</b> 次（消耗 <b>${fmtNum(r.cost)}</b> ✨）·
+        <span style="color:#f87171">UR×${rc.UR || 0}</span> ·
+        <span style="color:#fbbf24">SSR×${rc.SSR || 0}</span> ·
+        <span style="color:#38bdf8">SR×${rc.SR || 0}</span> ·
+        R×${rc.R || 0}
+      </div>`;
+      const cardsHtml = r.summary.map((c) => `
+        <div class="gen-card rarity-${c.rarity}">
+          <img src="/${c.sprite}" alt="${c.name}">
+          <div class="gen-name">${c.name} <span class="muted">×${c.count}</span></div>
+          <div class="gen-meta">${c.rarity} · ${c.isNew ? (c.shardsGained > 0 ? `✨新·碎+${fmtNum(c.shardsGained)}` : "✨新武将") : `碎+${fmtNum(c.shardsGained)}`}</div>
+        </div>`).join("");
+      $("gacha-results").innerHTML = banner + cardsHtml;
+      showToast(`⚡ 已一次抽完 ${r.totalPulls} 抽！（UR×${rc.UR || 0} · SSR×${rc.SSR || 0}）`);
+      return;
+    }
+    $("gacha-results").innerHTML = r.cards.map((c) => `
       <div class="gen-card rarity-${c.rarity}">
         <img src="/${c.sprite}" alt="${c.name}">
         <div class="gen-name">${c.name}</div>
@@ -2285,6 +2358,7 @@
   }
   $("btn-pull-1").onclick = () => doPull(1);
   $("btn-pull-10").onclick = () => doPull(10);
+  if ($("btn-pull-all")) $("btn-pull-all").onclick = () => doPull("all");
 
   document.querySelectorAll("[data-faction]").forEach((btn) => {
     btn.onclick = () => {
